@@ -381,7 +381,8 @@ A server with zero tools, resources, and prompts automatically receives an F reg
 
 | Rule | Severity | Catches |
 |---|---|---|
-| `sec-prompt-injection` | Error | Instructions to ignore prior instructions, hide actions from the user, run before or instead of other tools, and instruction-style tags such as `<IMPORTANT>` |
+| `sec-prompt-injection` | Error | Instructions to ignore prior instructions or hide actions from the user, and instruction-style tags such as `<IMPORTANT>`. Reported as a warning when the tool is itself about detecting injection and is quoting an example |
+| `sec-tool-shadowing` | Warning | Text that asks to run before every other tool, or to be used in place of another named tool |
 | `sec-hidden-characters` | Error | Zero-width, direction-override and Unicode tag characters |
 | `sec-sensitive-path` | Warning | References to SSH keys, cloud credentials, `.env` files and MCP client configuration |
 | `sec-hidden-padding` | Warning | Long runs of blank space that push text out of view |
@@ -389,6 +390,23 @@ A server with zero tools, resources, and prompts automatically receives an F reg
 These are pattern checks for known techniques. A clean result does not prove a server is safe.
 
 ---
+
+## Registry census
+
+The same checks are run against every remote server in the official MCP registry. The latest run (2026-11-29) contacted 52,325 servers:
+
+- 54% answered without credentials and could be graded; 26% require sign-in or an API key.
+- Of the graded servers, 44% scored an A and 25% an F.
+- The median server costs about 1,800 tokens of context; one in nine costs more than 10,000.
+
+Full results are in [`census/REPORT.md`](census/REPORT.md), with one row per server in `census/data/latest.json.gz`. To reproduce:
+
+```bash
+pnpm census          # contact every remote server in the registry
+pnpm census:report   # rebuild census/REPORT.md
+```
+
+The census reads public metadata only. It never calls a tool and sends no credentials.
 
 ## MCP Playground
 

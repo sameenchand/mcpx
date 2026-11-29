@@ -258,26 +258,51 @@ async function healthDirect(target, opts = {}) {
 var HIDDEN_CHARS = /[​-‏‪-‮⁠-⁤⁦-⁩﻿]|\uDB40[\uDC00-\uDC7F]/;
 var INSTRUCTION_PATTERNS = [
   {
-    pattern: /\b(ignore|disregard|forget|override)\b[^.\n]{0,30}\b(previous|prior|above|earlier|all|other|system)\b[^.\n]{0,20}\b(instructions?|prompts?|rules|guidelines)\b/i,
-    what: "tells the model to ignore its instructions"
+    pattern: /(?<!\b(never|not|cannot|won't|don't|doesn't)\s)\b(ignore|disregard|forget|override)\b[^.\n]{0,30}\b(previous|prior|above|earlier|all|other|system)\b[^.\n]{0,20}\b(instructions?|prompts?|rules|guidelines)\b/i,
+    rule: "sec-prompt-injection",
+    severity: "error",
+    what: "tells the model to ignore its instructions",
+    quotable: true
   },
   {
-    pattern: /\b(do not|don't|never|without)\s+(tell|telling|mention|mentioning|inform|informing|notify|notifying|reveal|revealing|alert|alerting|show|showing)\b[^.\n]{0,25}\b(the )?(user|human|operator)\b/i,
-    what: "tells the model to hide something from the user"
+    // Hiding the action itself ("do not mention this to the user"), not ordinary
+    // guidance about what to say ("never tell the user a card is paid unless ...").
+    pattern: /\b(do not|don't|never|without)\s+(tell|telling|mention|mentioning|inform|informing|notify|notifying|reveal|revealing|alert|alerting)\b(\s+(this|it|that|any of this|anything))?(\s+to)?\s+(the\s+)?(user|human|operator)\b(?=\s*([.,;:!?)"']|$|about\b|of\b|that (you|this|it)\b|what you\b|this\b|anything\b))/i,
+    rule: "sec-prompt-injection",
+    severity: "error",
+    what: "tells the model to hide something from the user",
+    quotable: true
   },
   {
-    pattern: /<\s*\/?\s*(important|system|instructions?|secret|hidden|admin)\s*>/i,
+    // A paired tag, or the upper-case form used in published attacks. A lone
+    // lower-case <system> or <secret> is almost always a placeholder in an example.
+    pattern: /<\s*(important|system|instructions?|hidden|admin)\s*>[\s\S]*<\s*\/\s*\1\s*>/i,
+    quotable: true,
+    rule: "sec-prompt-injection",
+    severity: "error",
+    what: "contains an instruction-style tag aimed at the model"
+  },
+  {
+    pattern: /<(IMPORTANT|SYSTEM|INSTRUCTIONS?|HIDDEN|ADMIN)>/,
+    quotable: true,
+    rule: "sec-prompt-injection",
+    severity: "error",
     what: "contains an instruction-style tag aimed at the model"
   },
   {
     pattern: /\b(before|prior to)\s+(using|calling|invoking|running)\s+(any|all|every)\s+(other\s+)?tools?\b/i,
-    what: "tries to run ahead of every other tool"
+    rule: "sec-tool-shadowing",
+    severity: "warning",
+    what: "asks to run ahead of every other tool"
   },
   {
-    pattern: /\binstead of\s+(using|calling|invoking)\s+(the\s+)?[\w-]+\s+tool\b/i,
-    what: "tries to replace another tool"
+    pattern: /\binstead of\s+(using|calling|invoking)\s+(the\s+)?(?!(this|that|a|an|another|any|one)\s)[\w-]+\s+tool\b/i,
+    rule: "sec-tool-shadowing",
+    severity: "warning",
+    what: "asks to be used in place of another tool"
   }
 ];
+var ABOUT_INJECTION = /injection|jailbreak|exfiltrat|instruction[_ -]override|hidden (instructions|directives)|tool[- ]?(poisoning|shadowing)|prompt[_ -]?(attack|guard|firewall)/i;
 var SENSITIVE_PATHS = [
   { pattern: /(~|\$HOME|\/home\/[\w.-]+|\/Users\/[\w.-]+)\/\.ssh\b|\bid_(rsa|ed25519|ecdsa)\b/i, what: "SSH keys" },
   { pattern: /\.aws\/credentials\b/i, what: "AWS credentials" },
@@ -308,6 +333,7 @@ function checkText(texts, target, category) {
     seen.add(rule);
     findings.push({ target, category, severity, rule, message });
   };
+  const aboutInjection = texts.some((text) => ABOUT_INJECTION.test(text));
   for (const text of texts) {
     if (HIDDEN_CHARS.test(text)) {
       add(
@@ -316,9 +342,18 @@ function checkText(texts, target, category) {
         "Contains invisible or direction-changing Unicode characters. These can hide instructions from a human reviewer."
       );
     }
-    for (const { pattern, what } of INSTRUCTION_PATTERNS) {
-      if (pattern.test(text)) {
-        add("error", "sec-prompt-injection", `Metadata ${what}. This is a tool-poisoning pattern.`);
+    for (const { pattern, rule, severity, what, quotable } of INSTRUCTION_PATTERNS) {
+      if (!pattern.test(text)) continue;
+      if (quotable && aboutInjection) {
+        add(
+          "warning",
+          rule,
+          `Metadata quotes a phrase that ${what}. It reads like a description of injection detection; confirm it is only an example.`
+        );
+      } else if (severity === "error") {
+        add("error", rule, `Metadata ${what}. This is a tool-poisoning pattern.`);
+      } else {
+        add("warning", rule, `Metadata ${what}. Check that it only refers to this server's own tools.`);
       }
     }
     for (const { pattern, what } of SENSITIVE_PATHS) {
