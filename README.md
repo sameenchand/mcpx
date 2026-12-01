@@ -399,7 +399,15 @@ The same checks are run against every remote server in the official MCP registry
 - Of the graded servers, 44% scored an A and 25% an F.
 - The median server costs about 1,800 tokens of context; one in nine costs more than 10,000.
 
-Full results are in [`census/REPORT.md`](census/REPORT.md), with one row per server in `census/data/latest.json.gz`. To reproduce:
+Browse the results at [mcpplayground.tech/quality](https://mcpplayground.tech/quality), where every graded server is searchable, or read them from the [public API](https://mcpplayground.tech/docs/api). The full report is in [`census/REPORT.md`](census/REPORT.md), with one row per server in `census/data/latest.json.gz`.
+
+If your server is in the registry, you can show its grade in your README:
+
+```markdown
+[![MCP quality](https://mcpplayground.tech/api/v1/badge?server=YOUR_REGISTRY_NAME)](https://mcpplayground.tech/server/YOUR_REGISTRY_NAME)
+```
+
+To reproduce the census:
 
 ```bash
 pnpm census          # contact every remote server in the registry
