@@ -40,7 +40,9 @@
     "build": "tsup",
     "dev": "tsup src/index.ts --watch",
     "lint": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "census": "tsx census/census.ts",
+    "census:report": "tsx census/report.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
@@ -51,6 +53,7 @@
   "devDependencies": {
     "@types/node": "^20.0.0",
     "tsup": "^8.3.0",
+    "tsx": "^4.23.15",
     "typescript": "^5.5.0",
     "vitest": "^5.1.2"
   },
