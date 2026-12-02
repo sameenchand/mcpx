@@ -355,13 +355,15 @@ Issues are surfaced as native GitHub annotations in the Actions UI — warnings 
 
 ## Grading
 
-Scores start at 100 and are deducted per issue:
+Every tool, resource and prompt is scored out of 100, and the server's score is the average. A server is judged on how well its items are described, not on how many it has. Each issue costs the item it belongs to:
 
 | Severity | Deduction |
 |---|---|
-| Error | −15 pts |
-| Warning | −5 pts |
-| Info | −1 pt |
+| Error | −30 pts |
+| Warning | −10 pts |
+| Info | −2 pts |
+
+An item cannot score below 0, so one badly described tool costs a server no more than that tool's share. Problems with the server as a whole (duplicate tool names, a missing version) and security findings are taken off the average in full.
 
 | Grade | Score |
 |---|---|

@@ -20744,32 +20744,16 @@ function lintContextCost(result, tokens) {
     }
   ];
 }
-function computeScore(issues, result, tokens) {
-  const totalItems = result.tools.length + result.resources.length + result.prompts.length;
-  if (totalItems === 0) return 0;
-  let score = 100;
-  for (const issue2 of issues) {
-    if (issue2.rule === CONTEXT_COST_RULE) continue;
-    switch (issue2.severity) {
-      case "error":
-        score -= 15;
-        break;
-      case "warning":
-        score -= 5;
-        break;
-      case "info":
-        score -= 1;
-        break;
-    }
-  }
-  const wellDescribed = result.tools.every(
-    (t) => t.description && t.description.trim().length >= 20
-  );
-  if (wellDescribed && result.tools.length > 0) {
-    score = Math.min(100, score + 5);
-  }
+var DEDUCTIONS = { error: 30, warning: 10, info: 2 };
+function pointsLost(issues) {
+  return issues.reduce((sum, issue2) => sum + DEDUCTIONS[issue2.severity], 0);
+}
+function computeScore(itemLosses, serverWide, tokens) {
+  if (itemLosses.length === 0) return 0;
+  const lost = itemLosses.reduce((sum, loss) => sum + Math.min(100, loss), 0);
+  const average = 100 - lost / itemLosses.length;
   const cap = contextCostTier(tokens)?.maxScore ?? 100;
-  return Math.max(0, Math.min(100, cap, score));
+  return Math.max(0, Math.min(cap, Math.round(average - pointsLost(serverWide))));
 }
 function scoreToGrade(score) {
   if (score >= 90) return "A";
@@ -20779,25 +20763,25 @@ function scoreToGrade(score) {
   return "F";
 }
 function lintMcpServer(result) {
-  const issues = [];
-  issues.push(...lintServer(result));
-  for (const tool of result.tools) {
-    issues.push(...lintTool(tool));
-  }
-  for (const resource of result.resources) {
-    issues.push(...lintResource(resource));
-  }
-  for (const prompt of result.prompts) {
-    issues.push(...lintPrompt(prompt));
-  }
-  issues.push(...auditMetadata(result));
+  const serverIssues = lintServer(result);
+  const itemIssues = [
+    ...result.tools.map(lintTool),
+    ...result.resources.map(lintResource),
+    ...result.prompts.map(lintPrompt)
+  ];
+  const securityIssues = auditMetadata(result);
+  const issues = [...serverIssues, ...itemIssues.flat(), ...securityIssues];
   const perTool = result.tools.map((tool) => ({
     name: tool.name,
     tokens: estimateToolTokens(tool)
   }));
   const totalTokens = perTool.reduce((sum, t) => sum + t.tokens, 0);
   issues.push(...lintContextCost(result, totalTokens));
-  const score = computeScore(issues, result, totalTokens);
+  const score = computeScore(
+    itemIssues.map(pointsLost),
+    [...serverIssues, ...securityIssues],
+    totalTokens
+  );
   const grade = scoreToGrade(score);
   const errorCount = issues.filter((i) => i.severity === "error").length;
   if (grade === "F" && errorCount === 0) {
