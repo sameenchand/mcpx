@@ -7857,7 +7857,7 @@ var require_cross_spawn = __commonJS({
 });
 
 // src/lib/api.ts
-var BASE = "https://mcpplayground.tech/api/v1";
+var BASE = "https://www.mcpplayground.tech/api/v1";
 async function get(path, url2) {
   const encoded = encodeURIComponent(url2);
   const res = await fetch(`${BASE}/${path}?url=${encoded}`);
@@ -7872,6 +7872,7 @@ async function lint(url2) {
 async function inspect(url2) {
   return get("inspect", url2);
 }
+var SITE = BASE.replace(/\/api\/v1$/, "");
 
 // node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js
 var util_exports = {};

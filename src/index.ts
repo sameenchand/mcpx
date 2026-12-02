@@ -5,6 +5,7 @@ import { runInspect } from "./commands/inspect.js";
 import { runHealth } from "./commands/health.js";
 import { runDiff } from "./commands/diff.js";
 import { runScan } from "./commands/scan.js";
+import { runGrade } from "./commands/grade.js";
 import { parseHeaders } from "./lib/target.js";
 import type { RunOptions } from "./lib/run.js";
 
@@ -135,6 +136,19 @@ withConnectionOptions(
     run: runOptions(opts),
   });
 });
+
+program
+  .command("grade <name>")
+  .description("Show a registry server's grade from the weekly MCP registry census, without connecting to it")
+  .option("--min-grade <grade>", "Fail if the grade is below threshold (A, B, C, D, F)")
+  .option("--format <fmt>", "Output format: json")
+  .action((name: string, opts) => {
+    if (opts.minGrade && !["A", "B", "C", "D", "F"].includes(opts.minGrade.toUpperCase())) {
+      console.error(`error: --min-grade must be one of A, B, C, D, F — got "${opts.minGrade}"`);
+      process.exit(1);
+    }
+    runGrade(name, { minGrade: opts.minGrade?.toUpperCase(), format: opts.format });
+  });
 
 program
   .command("scan")
