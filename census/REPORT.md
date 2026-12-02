@@ -26,11 +26,11 @@ Every remote server in the [official MCP registry](https://registry.modelcontext
 
 | Grade | Servers | Share |
 | --- | ---: | ---: |
-| A | 12,377 | 44% |
-| B | 3,153 | 11% |
-| C | 4,197 | 15% |
-| D | 1,519 | 5.4% |
-| F | 7,089 | 25% |
+| A | 12,261 | 43% |
+| B | 3,240 | 11% |
+| C | 4,221 | 15% |
+| D | 1,523 | 5.4% |
+| F | 7,090 | 25% |
 
 ## Context cost
 
@@ -52,7 +52,8 @@ Estimated tokens an agent spends just loading a server's tool definitions.
 | `tool-no-required` | 21,155 | 75% |
 | `tool-long-description` | 12,903 | 46% |
 | `prop-no-description` | 11,088 | 39% |
-| `server-grade-f` | 7,035 | 25% |
+| `server-grade-f` | 5,165 | 18% |
+| `server-high-context-cost` | 3,194 | 11% |
 | `prop-no-type` | 1,838 | 6.5% |
 | `resource-no-description` | 806 | 2.8% |
 | `tool-empty-schema` | 383 | 1.4% |
@@ -63,7 +64,6 @@ Estimated tokens an agent spends just loading a server's tool definitions.
 | `resource-no-mimetype` | 83 | 0.3% |
 | `sec-prompt-injection` | 44 | 0.2% |
 | `server-duplicate-tools` | 27 | <0.1% |
-| `tool-no-description` | 22 | <0.1% |
 
 ## Security findings
 

@@ -52,3 +52,32 @@ describe("buildReport", () => {
     expect(md).toContain("1 servers (50%) cost more than 10,000 tokens");
   });
 });
+
+describe("regradeRow", () => {
+  const row = (over: object) => ({ name: "x/y", host: "y.dev", status: "ok" as const, grade: "A", score: 100, tokens: 500, errors: 0, warnings: 0, rules: {}, ...over });
+
+  it("leaves small and ungraded servers untouched", async () => {
+    const { regradeRow } = await import("../census/regrade");
+    const small = row({});
+    expect(regradeRow(small)).toBe(small);
+    const closed = { name: "x/z", host: "z.dev", status: "auth-required" as const };
+    expect(regradeRow(closed)).toBe(closed);
+  });
+
+  it("caps the score, records the rule and is safe to run twice", async () => {
+    const { regradeRow } = await import("../census/regrade");
+    const once = regradeRow(row({ tokens: 12_000 }));
+    expect(once).toMatchObject({ score: 89, grade: "B", warnings: 1, errors: 0, rules: { "server-high-context-cost": 1 } });
+    expect(regradeRow(once)).toBe(once);
+
+    expect(regradeRow(row({ tokens: 554_070 }))).toMatchObject({ score: 39, grade: "F", errors: 1 });
+    expect(regradeRow(row({ tokens: 30_000, score: 50, grade: "D" }))).toMatchObject({ score: 50, grade: "D", errors: 1 });
+  });
+
+  it("replaces the grade-F marker when context cost now explains the F", async () => {
+    const { regradeRow } = await import("../census/regrade");
+    const next = regradeRow(row({ tokens: 60_000, score: 10, grade: "F", errors: 1, warnings: 40, rules: { "prop-no-description": 40, "server-grade-f": 1 } }));
+    expect(next.rules).toEqual({ "prop-no-description": 40, "server-high-context-cost": 1 });
+    expect(next.errors).toBe(1);
+  });
+});
