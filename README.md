@@ -423,6 +423,8 @@ pnpm census          # contact every remote server in the registry
 pnpm census:report   # rebuild census/REPORT.md
 ```
 
+The census also runs every Monday in GitHub Actions. Each run pushes its results to a `census/<date>` branch for review before they are merged.
+
 The census reads public metadata only. It never calls a tool and sends no credentials.
 
 ## MCP Playground
