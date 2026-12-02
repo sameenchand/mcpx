@@ -8,7 +8,7 @@ import ora from "ora";
 import chalk2 from "chalk";
 
 // src/lib/api.ts
-var BASE = "https://mcpplayground.tech/api/v1";
+var BASE = "https://www.mcpplayground.tech/api/v1";
 async function get(path, url) {
   const encoded = encodeURIComponent(url);
   const res = await fetch(`${BASE}/${path}?url=${encoded}`);
@@ -26,6 +26,20 @@ async function inspect(url) {
 async function health(url) {
   return get("health", url);
 }
+async function censusLookup(name) {
+  const res = await fetch(`${BASE}/census?name=${encodeURIComponent(name)}`);
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`API error ${res.status}: ${res.statusText}`);
+  const body = await res.json();
+  return { server: body.server, history: body.history ?? [], generatedAt: body.generatedAt ?? "" };
+}
+async function censusSearch(text, limit = 5) {
+  const res = await fetch(`${BASE}/census?q=${encodeURIComponent(text)}&limit=${limit}`);
+  if (!res.ok) return [];
+  const body = await res.json();
+  return (body.servers ?? []).map((s) => s.name);
+}
+var SITE = BASE.replace(/\/api\/v1$/, "");
 
 // src/lib/client.ts
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -1737,6 +1751,84 @@ async function runScan(opts) {
   process.exit(hasSecurityError ? EXIT.FAIL : EXIT.PASS);
 }
 
+// src/commands/grade.ts
+import ora6 from "ora";
+import chalk7 from "chalk";
+var ORDER = ["A", "B", "C", "D", "F"];
+var COLOR = {
+  A: chalk7.green,
+  B: chalk7.blue,
+  C: chalk7.yellow,
+  D: chalk7.hex("#ff8800"),
+  F: chalk7.red
+};
+function paint(grade) {
+  if (!grade) return chalk7.dim("\u2013");
+  return (COLOR[grade] ?? chalk7.white)(grade);
+}
+function print(found) {
+  const { server, history, generatedAt } = found;
+  const page = `${SITE}/server/${encodeURIComponent(server.name)}`;
+  console.log("");
+  console.log(chalk7.bold(`  ${server.name}`));
+  console.log(chalk7.dim("  \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500"));
+  if (server.status !== "ok" || !server.grade) {
+    console.log(`  Not graded in the census: ${server.status}.`);
+  } else {
+    console.log(`  Grade  : ${chalk7.bold(paint(server.grade))}   \xB7  Score: ${server.score}/100`);
+    console.log(`  Tools  : ${server.tools ?? 0}  \xB7  Context cost: ~${(server.tokens ?? 0).toLocaleString("en-US")} tokens`);
+    const rules = Object.entries(server.rules ?? {}).sort((a, b) => b[1] - a[1]);
+    if (rules.length > 0) {
+      console.log("");
+      for (const [rule, count] of rules) console.log(`  ${chalk7.dim("\u2022")} ${rule} ${chalk7.dim(`\xD7${count}`)}`);
+    }
+    const graded = history.filter((h) => h.score !== null);
+    if (graded.length > 1) {
+      console.log("");
+      console.log(`  History: ${history.map((h) => `${h.date.slice(5)} ${paint(h.grade)}`).join(chalk7.dim("  \u2192  "))}`);
+    }
+  }
+  console.log("");
+  console.log(chalk7.dim(`  Census of ${generatedAt.slice(0, 10)} \xB7 ${page}`));
+  console.log("");
+}
+async function runGrade(name, opts) {
+  const spinner = opts.format === "json" ? null : ora6("Looking up the census\u2026").start();
+  let found;
+  try {
+    found = await censusLookup(name);
+  } catch (err) {
+    spinner?.fail(chalk7.red("Could not reach the census"));
+    console.error(chalk7.red(`  Error: ${err instanceof Error ? err.message : String(err)}`));
+    process.exit(EXIT.ERROR);
+  }
+  if (!found) {
+    const suggestions = await censusSearch(name).catch(() => []);
+    spinner?.fail(`"${name}" is not in the census.`);
+    if (opts.format === "json") {
+      console.log(JSON.stringify({ found: false, name, suggestions }, null, 2));
+    } else if (suggestions.length > 0) {
+      console.error(`  Did you mean:
+${suggestions.map((s) => `    ${s}`).join("\n")}`);
+    } else {
+      console.error("  Use the registry name, for example io.github.owner/server, or grade an endpoint with mcpx lint <url>.");
+    }
+    process.exit(EXIT.ERROR);
+  }
+  spinner?.stop();
+  if (opts.format === "json") console.log(JSON.stringify({ found: true, ...found }, null, 2));
+  else print(found);
+  if (opts.minGrade) {
+    const grade = found.server.grade;
+    const below = !grade || ORDER.indexOf(grade) > ORDER.indexOf(opts.minGrade);
+    if (below) {
+      if (opts.format !== "json") console.error(chalk7.red(`  \u2716 Grade ${grade ?? "none"} is below ${opts.minGrade}`));
+      process.exit(EXIT.FAIL);
+    }
+  }
+  process.exit(EXIT.PASS);
+}
+
 // src/index.ts
 var program = new Command();
 program.name("mcpx").description(
@@ -1823,6 +1915,13 @@ withConnectionOptions(
     allowBreaking: opts.allowBreaking,
     run: runOptions(opts)
   });
+});
+program.command("grade <name>").description("Show a registry server's grade from the weekly MCP registry census, without connecting to it").option("--min-grade <grade>", "Fail if the grade is below threshold (A, B, C, D, F)").option("--format <fmt>", "Output format: json").action((name, opts) => {
+  if (opts.minGrade && !["A", "B", "C", "D", "F"].includes(opts.minGrade.toUpperCase())) {
+    console.error(`error: --min-grade must be one of A, B, C, D, F \u2014 got "${opts.minGrade}"`);
+    process.exit(1);
+  }
+  runGrade(name, { minGrade: opts.minGrade?.toUpperCase(), format: opts.format });
 });
 program.command("scan").description(
   "Find the MCP servers configured for your AI clients and report their context cost, security findings and changes since the last scan"

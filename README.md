@@ -255,6 +255,23 @@ Only breaking changes fail the diff. `--format json` includes every change under
 
 ---
 
+### `mcpx grade <registry-name>`
+
+Look up a registry server's grade from the weekly census without connecting to it. Use it to check a server before you install it, or to fail CI when a server you depend on slips.
+
+```bash
+mcpx grade io.github.owner/server
+mcpx grade io.github.owner/server --min-grade B   # exit 1 below B
+mcpx grade weather                                # not a full name: suggests matches
+```
+
+| Flag | Description |
+|---|---|
+| `--min-grade <grade>` | Fail if the grade is below threshold (A, B, C, D, F) |
+| `--format json` | Output JSON, including the server's grade in each past census run |
+
+---
+
 ## Exit Codes
 
 | Code | Meaning |
