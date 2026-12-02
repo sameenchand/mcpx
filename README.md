@@ -404,11 +404,12 @@ These are pattern checks for known techniques. A clean result does not prove a s
 
 ## Registry census
 
-The same checks are run against every remote server in the official MCP registry. The latest run (2026-11-29) contacted 52,325 servers:
+The same checks are run against every remote server in the official MCP registry. The latest run (2026-12-02) contacted 54,139 servers:
 
-- 54% answered without credentials and could be graded; 26% require sign-in or an API key.
-- Of the graded servers, 43% scored an A and 25% an F.
-- The median server costs about 1,800 tokens of context; one in nine costs more than 10,000.
+- 51% answered without credentials and could be graded; 26% require sign-in or an API key.
+- Of the graded servers, 70% scored an A, 20% a B and 10% a C or lower.
+- 40% have tool parameters with no description.
+- The median server costs about 1,700 tokens of context; 7% cost more than 10,000.
 
 Browse the results at [mcpplayground.tech/quality](https://mcpplayground.tech/quality), where every graded server is searchable, or read them from the [public API](https://mcpplayground.tech/docs/api). The full report is in [`census/REPORT.md`](census/REPORT.md), with one row per server in `census/data/latest.json.gz`.
 
