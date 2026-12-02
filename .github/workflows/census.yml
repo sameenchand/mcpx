@@ -1,0 +1,86 @@
+name: Registry census
+
+# Contacts every remote server in the official MCP registry once and grades it.
+# A full run takes about four hours. The result is pushed to a dated branch,
+# never to main, so it is reviewed before it is published.
+
+on:
+  schedule:
+    - cron: "0 6 * * 1" # Mondays, 06:00 UTC
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Scan only the first N servers as a trial (0 = full run). Trial results are not pushed."
+        default: "0"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: census
+  cancel-in-progress: false
+
+jobs:
+  census:
+    name: Run census
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      LIMIT: ${{ inputs.limit || '0' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Check the trial size
+        run: |
+          case "$LIMIT" in
+            ''|*[!0-9]*) echo "limit must be a whole number" >&2; exit 1 ;;
+          esac
+
+      - name: Contact the registry's remote servers
+        run: pnpm census --limit "$LIMIT"
+
+      - name: Refuse a run that looks broken
+        run: |
+          node -e '
+            const { gunzipSync } = require("node:zlib");
+            const { readFileSync } = require("node:fs");
+            const data = JSON.parse(gunzipSync(readFileSync("census/data/latest.json.gz")));
+            const graded = data.rows.filter((r) => r.status === "ok").length;
+            const share = graded / Math.max(data.rows.length, 1);
+            console.log(`${data.rows.length} servers contacted, ${graded} graded (${Math.round(share * 100)}%)`);
+            if (data.rows.length === 0 || share < 0.3) {
+              console.error("Too few servers answered. The runner may have had no network.");
+              process.exit(1);
+            }
+          '
+
+      - name: Rebuild the report
+        run: pnpm census:report
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: census
+          path: |
+            census/data/latest.json.gz
+            census/REPORT.md
+          retention-days: 30
+
+      - name: Push the result to a dated branch
+        if: env.LIMIT == '0'
+        run: |
+          branch="census/$(date -u +%Y-%m-%d)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add census/data/latest.json.gz census/REPORT.md
+          git commit -m "data: registry census $(date -u +%Y-%m-%d)"
+          git push origin "$branch"
+          echo "Review and merge: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$branch?expand=1" >> "$GITHUB_STEP_SUMMARY"
