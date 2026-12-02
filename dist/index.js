@@ -555,11 +555,36 @@ function lintServer(result) {
   }
   return issues;
 }
-function computeScore(issues, result) {
+var CONTEXT_COST_RULE = "server-high-context-cost";
+var CONTEXT_COST_TIERS = [
+  { over: 1e5, maxScore: 39, severity: "error" },
+  { over: 5e4, maxScore: 59, severity: "error" },
+  { over: 25e3, maxScore: 74, severity: "error" },
+  { over: 1e4, maxScore: 89, severity: "warning" }
+];
+function contextCostTier(tokens) {
+  return CONTEXT_COST_TIERS.find((tier) => tokens > tier.over) ?? null;
+}
+function lintContextCost(result, tokens) {
+  const tier = contextCostTier(tokens);
+  if (!tier) return [];
+  const grade = scoreToGrade(tier.maxScore);
+  return [
+    {
+      target: result.serverInfo.name,
+      category: "server",
+      severity: tier.severity,
+      rule: CONTEXT_COST_RULE,
+      message: `Tool definitions cost about ${tokens.toLocaleString("en-US")} tokens in every conversation (over ${tier.over.toLocaleString("en-US")}). The grade is capped at ${grade}. Trim descriptions or split the server into smaller ones.`
+    }
+  ];
+}
+function computeScore(issues, result, tokens) {
   const totalItems = result.tools.length + result.resources.length + result.prompts.length;
   if (totalItems === 0) return 0;
   let score = 100;
   for (const issue of issues) {
+    if (issue.rule === CONTEXT_COST_RULE) continue;
     switch (issue.severity) {
       case "error":
         score -= 15;
@@ -578,7 +603,8 @@ function computeScore(issues, result) {
   if (wellDescribed && result.tools.length > 0) {
     score = Math.min(100, score + 5);
   }
-  return Math.max(0, Math.min(100, score));
+  const cap = contextCostTier(tokens)?.maxScore ?? 100;
+  return Math.max(0, Math.min(100, cap, score));
 }
 function scoreToGrade(score) {
   if (score >= 90) return "A";
@@ -605,7 +631,8 @@ function lintMcpServer(result) {
     tokens: estimateToolTokens(tool)
   }));
   const totalTokens = perTool.reduce((sum, t) => sum + t.tokens, 0);
-  const score = computeScore(issues, result);
+  issues.push(...lintContextCost(result, totalTokens));
+  const score = computeScore(issues, result, totalTokens);
   const grade = scoreToGrade(score);
   const errorCount = issues.filter((i) => i.severity === "error").length;
   if (grade === "F" && errorCount === 0) {

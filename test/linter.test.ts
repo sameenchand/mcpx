@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lintMcpServer } from "../src/lib/linter";
+import { CONTEXT_COST_RULE, contextCostTier, lintMcpServer } from "../src/lib/linter";
 import type { InspectResult } from "../src/lib/types";
 
 function server(overrides: Partial<InspectResult>): InspectResult {
@@ -82,5 +82,48 @@ describe("lintMcpServer", () => {
     const report = lintMcpServer(server({ tools: noisy }));
     expect(report.grade).toBe("F");
     expect(report.issues.map((i) => i.rule)).toContain("server-grade-f");
+  });
+});
+
+describe("context cost", () => {
+  // Each copy is a clean tool, so only its size can affect the grade
+  const bulkTools = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({
+      ...goodTool,
+      name: `get_weather_${i}`,
+      description: `Look up the current weather conditions for a named city. ${"Region notes. ".repeat(18)}`,
+    }));
+
+  it("leaves a small server alone", () => {
+    expect(contextCostTier(10_000)).toBeNull();
+    const report = lintMcpServer(server({ tools: [goodTool] }));
+    expect(report.issues.some((i) => i.rule === CONTEXT_COST_RULE)).toBe(false);
+  });
+
+  it("caps an otherwise clean server at B above 10,000 tokens", () => {
+    const report = lintMcpServer(server({ tools: bulkTools(120) }));
+    expect(report.tokenEstimate.total).toBeGreaterThan(10_000);
+    expect(report.tokenEstimate.total).toBeLessThan(25_000);
+    expect(report.issues.map((i) => [i.rule, i.severity])).toEqual([[CONTEXT_COST_RULE, "warning"]]);
+    expect(report.score).toBe(89);
+    expect(report.grade).toBe("B");
+  });
+
+  it("fails a server above 100,000 tokens and explains why", () => {
+    const report = lintMcpServer(server({ tools: bulkTools(900) }));
+    expect(report.tokenEstimate.total).toBeGreaterThan(100_000);
+    expect(report.grade).toBe("F");
+    expect(report.score).toBe(39);
+    const issue = report.issues.find((i) => i.rule === CONTEXT_COST_RULE);
+    expect(issue?.severity).toBe("error");
+    expect(issue?.message).toContain("capped at F");
+    expect(report.issues.some((i) => i.rule === "server-grade-f")).toBe(false);
+  });
+
+  it("picks the tier by size", () => {
+    expect(contextCostTier(10_001)?.maxScore).toBe(89);
+    expect(contextCostTier(25_001)?.maxScore).toBe(74);
+    expect(contextCostTier(50_001)?.maxScore).toBe(59);
+    expect(contextCostTier(100_001)?.maxScore).toBe(39);
   });
 });

@@ -371,6 +371,15 @@ Scores start at 100 and are deducted per issue:
 | D | 40–59 |
 | F | 0–39 |
 
+Context cost caps the grade. Tool definitions are loaded into every conversation, so a server that spends a large share of the context window cannot earn a top grade however tidy its schemas are. The rule is `server-high-context-cost`:
+
+| Tool definitions cost | Best possible grade |
+|---|---|
+| Over 10,000 tokens | B |
+| Over 25,000 tokens | C |
+| Over 50,000 tokens | D |
+| Over 100,000 tokens | F |
+
 A server with zero tools, resources, and prompts automatically receives an F regardless of score. Full grading methodology: [mcpplayground.tech/docs/grading](https://mcpplayground.tech/docs/grading).
 
 ---
@@ -396,7 +405,7 @@ These are pattern checks for known techniques. A clean result does not prove a s
 The same checks are run against every remote server in the official MCP registry. The latest run (2026-11-29) contacted 52,325 servers:
 
 - 54% answered without credentials and could be graded; 26% require sign-in or an API key.
-- Of the graded servers, 44% scored an A and 25% an F.
+- Of the graded servers, 43% scored an A and 25% an F.
 - The median server costs about 1,800 tokens of context; one in nine costs more than 10,000.
 
 Browse the results at [mcpplayground.tech/quality](https://mcpplayground.tech/quality), where every graded server is searchable, or read them from the [public API](https://mcpplayground.tech/docs/api). The full report is in [`census/REPORT.md`](census/REPORT.md), with one row per server in `census/data/latest.json.gz`.
