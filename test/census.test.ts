@@ -121,3 +121,44 @@ describe("pool", () => {
     expect(most).toBe(2);
   });
 });
+
+describe("appendRun", () => {
+  const snapshot = (date: string, rows: Array<[string, number | null]>) => ({
+    generatedAt: `${date}T06:00:00.000Z`,
+    rows: rows.map(([name, score]) =>
+      score === null
+        ? { name, host: "h", status: "auth-required" as const }
+        : { name, host: "h", status: "ok" as const, score },
+    ),
+  });
+
+  it("aligns each server's scores with the runs", async () => {
+    const { appendRun } = await import("../census/history");
+    const first = appendRun(null, snapshot("2026-12-02", [["a", 90], ["b", null], ["c", 40]]));
+    expect(first).toEqual({ runs: ["2026-12-02"], scores: { a: [90], c: [40] } });
+
+    const second = appendRun(first, snapshot("2026-12-07", [["a", 95], ["b", 70], ["d", 60]]));
+    expect(second.runs).toEqual(["2026-12-02", "2026-12-07"]);
+    expect(second.scores).toEqual({ a: [90, 95], b: [null, 70], c: [40, null], d: [null, 60] });
+    expect(first.runs).toHaveLength(1);
+  });
+
+  it("replaces a run from the same day", async () => {
+    const { appendRun } = await import("../census/history");
+    const once = appendRun(null, snapshot("2026-12-02", [["a", 90]]));
+    const again = appendRun(once, snapshot("2026-12-02", [["a", 80]]));
+    expect(again).toEqual({ runs: ["2026-12-02"], scores: { a: [80] } });
+  });
+
+  it("keeps a year of runs and forgets servers with no score left", async () => {
+    const { appendRun, MAX_RUNS } = await import("../census/history");
+    let history = appendRun(null, snapshot("2025-01-01", [["gone", 50]]));
+    for (let week = 1; week <= MAX_RUNS; week++) {
+      const date = new Date(Date.UTC(2025, 0, 1 + week * 7)).toISOString().slice(0, 10);
+      history = appendRun(history, snapshot(date, [["a", week]]));
+    }
+    expect(history.runs).toHaveLength(MAX_RUNS);
+    expect(history.scores.a).toHaveLength(MAX_RUNS);
+    expect(history.scores.gone).toBeUndefined();
+  });
+});

@@ -43,7 +43,8 @@
     "test": "vitest run",
     "census": "tsx census/census.ts",
     "census:report": "tsx census/report.ts",
-    "census:regrade": "tsx census/regrade.ts"
+    "census:regrade": "tsx census/regrade.ts",
+    "census:history": "tsx census/history.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

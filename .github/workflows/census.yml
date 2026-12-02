@@ -65,11 +65,16 @@ jobs:
       - name: Rebuild the report
         run: pnpm census:report
 
+      - name: Add the run to the score history
+        if: env.LIMIT == '0'
+        run: pnpm census:history
+
       - uses: actions/upload-artifact@v4
         with:
           name: census
           path: |
             census/data/latest.json.gz
+            census/data/history.json.gz
             census/REPORT.md
           retention-days: 30
 
@@ -80,7 +85,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -b "$branch"
-          git add census/data/latest.json.gz census/REPORT.md
+          git add census/data/latest.json.gz census/data/history.json.gz census/REPORT.md
           git commit -m "data: registry census $(date -u +%Y-%m-%d)"
           git push origin "$branch"
           echo "Review and merge: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$branch?expand=1" >> "$GITHUB_STEP_SUMMARY"

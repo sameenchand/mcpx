@@ -93,7 +93,7 @@ export function readJson<T>(path: string): T {
   return JSON.parse((path.endsWith(".gz") ? gunzipSync(raw) : raw).toString("utf8")) as T;
 }
 
-function writeJson(path: string, value: unknown): void {
+export function writeJson(path: string, value: unknown): void {
   const text = JSON.stringify(value);
   writeFileSync(path, path.endsWith(".gz") ? gzipSync(text) : text);
 }
