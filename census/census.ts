@@ -8,6 +8,8 @@
  *   pnpm census --input file.json    reuse a saved registry listing
  *   pnpm census --limit 50           scan only the first 50 servers
  *   pnpm census --refresh-rule sec-  re-contact servers whose saved row has a matching rule (needs --input)
+ *   pnpm census --per-site 4         most servers contacted at once on one site (default 4)
+ *   pnpm census --retry-minutes 60   time allowed for a second try at rate-limited servers
  *   pnpm census --debug              keep the raw error text of failed connections
  *
  * Only public metadata is read (tools/list, resources/list, prompts/list).
@@ -197,14 +199,96 @@ export async function scanEntry(entry: RegistryEntry, timeoutMs: number): Promis
   }
 }
 
-async function pool<T, R>(items: T[], size: number, fn: (item: T, i: number) => Promise<R>): Promise<R[]> {
+/** Hosting platforms where each subdomain belongs to a different customer. */
+const SHARED_HOSTING = new Set([
+  "workers.dev", "pages.dev", "vercel.app", "netlify.app", "onrender.com", "railway.app",
+  "fly.dev", "run.app", "herokuapp.com", "supabase.co", "deno.dev", "hf.space", "modal.run",
+  "replit.app", "github.io", "ngrok-free.app", "ngrok.app", "trycloudflare.com", "apify.actor",
+  "azurewebsites.net", "azurecontainerapps.io", "amazonaws.com", "glitch.me", "koyeb.app",
+]);
+
+/**
+ * The site a server belongs to, so that many servers on one provider's
+ * subdomains (a.example.io, b.example.io) count as one site. On a shared
+ * hosting platform each customer counts as its own site.
+ */
+export function siteOf(host: string): string {
+  const labels = host.replace(/:\d+$/, "").toLowerCase().split(".");
+  if (labels.length <= 2) return labels.join(".");
+  const tail = labels.slice(-2);
+  // Two-level public suffixes such as co.uk and com.au
+  const twoLevel = tail[1]!.length === 2 && tail[0]!.length <= 3;
+  const keep = twoLevel || SHARED_HOSTING.has(tail.join(".")) ? 3 : 2;
+  return labels.slice(-keep).join(".");
+}
+
+function siteOfEntry(entry: RegistryEntry): string {
+  return siteOf(hostOf(entry.server.remotes?.[0]?.url ?? ""));
+}
+
+/**
+ * Reorders servers so consecutive ones come from different sites. A provider
+ * that publishes thousands of servers is then contacted a little at a time
+ * through the run, not thousands of times in a row.
+ */
+export function interleaveBySite<T>(items: T[], siteOfItem: (item: T) => string): T[] {
+  const bySite = new Map<string, T[]>();
+  for (const item of items) {
+    const site = siteOfItem(item);
+    const list = bySite.get(site);
+    if (list) list.push(item);
+    else bySite.set(site, [item]);
+  }
+  const queues = [...bySite.values()];
+  const out: T[] = [];
+  for (let round = 0; out.length < items.length; round++) {
+    for (const queue of queues) {
+      if (round < queue.length) out.push(queue[round]!);
+    }
+  }
+  return out;
+}
+
+const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+interface PoolOptions<T> {
+  /** Groups items, for example by site. */
+  keyOf?: (item: T) => string;
+  /** Most items of one group in flight at once. */
+  perKey?: number;
+}
+
+export async function pool<T, R>(
+  items: T[],
+  size: number,
+  fn: (item: T, i: number) => Promise<R>,
+  { keyOf, perKey = Infinity }: PoolOptions<T> = {},
+): Promise<R[]> {
   const out = new Array<R>(items.length);
-  let next = 0;
+  const busy = new Map<string, number>();
+  const pending = items.map((_, i) => i);
+
+  // Takes the first waiting item whose group has room, or none
+  const take = (): number | undefined => {
+    const at = keyOf ? pending.findIndex((i) => (busy.get(keyOf(items[i]!)) ?? 0) < perKey) : 0;
+    return at === -1 || pending.length === 0 ? undefined : pending.splice(at, 1)[0];
+  };
+
   await Promise.all(
     Array.from({ length: size }, async () => {
-      while (next < items.length) {
-        const i = next++;
-        out[i] = await fn(items[i]!, i);
+      while (pending.length > 0) {
+        const i = take();
+        if (i === undefined) {
+          await sleep(50);
+          continue;
+        }
+        const key = keyOf?.(items[i]!);
+        if (key !== undefined) busy.set(key, (busy.get(key) ?? 0) + 1);
+        try {
+          out[i] = await fn(items[i]!, i);
+        } finally {
+          if (key !== undefined) busy.set(key, busy.get(key)! - 1);
+        }
       }
     }),
   );
@@ -263,13 +347,48 @@ async function main() {
   if (limit > 0) servers = servers.slice(0, limit);
   process.stderr.write(`${latest.size} active servers in the registry, ${withRemote} with a remote endpoint, scanning ${servers.length}\n`);
 
+  const perSite = Number(arg("per-site") ?? 4);
+  servers = interleaveBySite(servers, siteOfEntry);
+
   let done = 0;
-  const rows = await pool(servers, concurrency, async (entry) => {
-    const row = await scanEntry(entry, timeoutMs);
-    done++;
-    if (done % 50 === 0) process.stderr.write(`  scanned ${done}/${servers.length}\n`);
-    return row;
-  });
+  const rows = await pool(
+    servers,
+    concurrency,
+    async (entry) => {
+      const row = await scanEntry(entry, timeoutMs);
+      done++;
+      if (done % 50 === 0) process.stderr.write(`  scanned ${done}/${servers.length}\n`);
+      return row;
+    },
+    { keyOf: siteOfEntry, perKey: perSite },
+  );
+
+  // Servers that refused with a rate limit get one slower second attempt:
+  // one request at a time per site, with a pause between them.
+  const retryMinutes = Number(arg("retry-minutes") ?? 60);
+  const limited = rows.map((row, i) => ({ row, i })).filter(({ row }) => row.status === "rate-limited");
+  if (limited.length > 0 && retryMinutes > 0) {
+    process.stderr.write(`retrying ${limited.length} rate-limited servers\n`);
+    const deadline = Date.now() + retryMinutes * 60_000;
+    await sleep(30_000);
+    let recovered = 0;
+    await pool(
+      limited,
+      concurrency,
+      async ({ i }) => {
+        if (Date.now() > deadline) return;
+        const fresh = await scanEntry(servers[i]!, timeoutMs);
+        if (fresh.status !== "rate-limited") {
+          rows[i] = fresh;
+          recovered++;
+        }
+        // Pause before the next request to the same site
+        await sleep(5_000);
+      },
+      { keyOf: ({ i }) => siteOfEntry(servers[i]!), perKey: 1 },
+    );
+    process.stderr.write(`  ${recovered} answered on the second attempt\n`);
+  }
 
   const data = {
     generatedAt: new Date().toISOString(),

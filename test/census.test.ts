@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import "../census/define";
-import { selectServers } from "../census/census";
+import { interleaveBySite, pool, selectServers, siteOf } from "../census/census";
 import { buildReport } from "../census/report";
 
 const OFFICIAL = "io.modelcontextprotocol.registry/official";
@@ -79,5 +79,45 @@ describe("regradeRow", () => {
     const next = regradeRow(row({ tokens: 60_000, score: 10, grade: "F", errors: 1, warnings: 40, rules: { "prop-no-description": 40, "server-grade-f": 1 } }));
     expect(next.rules).toEqual({ "prop-no-description": 40, "server-high-context-cost": 1 });
     expect(next.errors).toBe(1);
+  });
+});
+
+describe("siteOf", () => {
+  it("groups a provider's subdomains and keeps shared-hosting customers apart", () => {
+    expect(siteOf("weather.usefulapi.io")).toBe("usefulapi.io");
+    expect(siteOf("mcp.example.co.uk")).toBe("example.co.uk");
+    expect(siteOf("a.alice.workers.dev")).toBe("alice.workers.dev");
+    expect(siteOf("bob.vercel.app")).toBe("bob.vercel.app");
+    expect(siteOf("localhost:3000")).toBe("localhost");
+  });
+});
+
+describe("interleaveBySite", () => {
+  it("spreads one site's servers through the run", () => {
+    const order = interleaveBySite(["a1", "a2", "a3", "b1", "c1", "c2"], (s) => s[0]!);
+    expect(order).toEqual(["a1", "b1", "c1", "a2", "c2", "a3"]);
+  });
+});
+
+describe("pool", () => {
+  it("keeps results in order and limits work per group", async () => {
+    let inFlight = 0;
+    let most = 0;
+    const out = await pool(
+      ["a", "a", "a", "a", "b", "b"],
+      4,
+      async (item, i) => {
+        if (item === "a") {
+          inFlight++;
+          most = Math.max(most, inFlight);
+        }
+        await new Promise((r) => setTimeout(r, 5));
+        if (item === "a") inFlight--;
+        return `${item}${i}`;
+      },
+      { keyOf: (item) => item, perKey: 2 },
+    );
+    expect(out).toEqual(["a0", "a1", "a2", "a3", "b4", "b5"]);
+    expect(most).toBe(2);
   });
 });
