@@ -6,7 +6,9 @@ name: Registry census
 
 on:
   schedule:
-    - cron: "0 6 * * 1" # Mondays, 06:00 UTC
+    # Mondays, 05:23 UTC. GitHub can delay or drop scheduled runs at busy times,
+    # and the start of the hour is the busiest.
+    - cron: "23 5 * * 1"
   workflow_dispatch:
     inputs:
       limit:
