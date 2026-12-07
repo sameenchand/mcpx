@@ -2,7 +2,7 @@
 
 CLI linter and inspector for MCP servers. Powered by [MCP Playground](https://mcpplayground.tech).
 
-[![Open in MCP Playground](https://mcpplayground.tech/badge.svg)](https://mcpplayground.tech/lint)
+[![Open in MCP Playground](https://www.mcpplayground.tech/badge.svg)](https://www.mcpplayground.tech/lint)
 [![npm](https://img.shields.io/npm/v/@samsec/mcpx)](https://www.npmjs.com/package/@samsec/mcpx)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 
@@ -127,7 +127,7 @@ Example output:
   ⚠ tool "search" — Property "q" has no description.
   ⚠ tool "search" — Description is 420 chars — consider trimming.
 
-  Open in MCP Playground → https://mcpplayground.tech/lint?url=...
+  Open in MCP Playground → https://www.mcpplayground.tech/lint?url=...
   ─────────────────────────────────────────
   ✖ Failed (1 error, 3 warnings)
 ```
@@ -399,7 +399,7 @@ Context cost caps the grade. Tool definitions are loaded into every conversation
 | Over 50,000 tokens | D |
 | Over 100,000 tokens | F |
 
-A server with zero tools, resources, and prompts automatically receives an F regardless of score. Full grading methodology: [mcpplayground.tech/docs/grading](https://mcpplayground.tech/docs/grading).
+A server with zero tools, resources, and prompts automatically receives an F regardless of score. Full grading methodology: [mcpplayground.tech/docs/grading](https://www.mcpplayground.tech/docs/grading).
 
 ---
 
@@ -421,19 +421,19 @@ These are pattern checks for known techniques. A clean result does not prove a s
 
 ## Registry census
 
-The same checks are run against every remote server in the official MCP registry. The latest run (2026-12-02) contacted 54,139 servers:
+The same checks are run against every remote server in the official MCP registry. The latest run (2026-12-07) contacted 58,613 servers:
 
-- 51% answered without credentials and could be graded; 26% require sign-in or an API key.
-- Of the graded servers, 70% scored an A, 20% a B and 10% a C or lower.
+- 52% answered without credentials and could be graded; 27% require sign-in or an API key.
+- Of the graded servers, 72% scored an A, 19% a B and 9% a C or lower.
 - 40% have tool parameters with no description.
 - The median server costs about 1,700 tokens of context; 7% cost more than 10,000.
 
-Browse the results at [mcpplayground.tech/quality](https://mcpplayground.tech/quality), where every graded server is searchable, or read them from the [public API](https://mcpplayground.tech/docs/api). The full report is in [`census/REPORT.md`](census/REPORT.md), with one row per server in `census/data/latest.json.gz`.
+Browse the results at [mcpplayground.tech/quality](https://www.mcpplayground.tech/quality), where every graded server is searchable, or read them from the [public API](https://www.mcpplayground.tech/docs/api). The full report is in [`census/REPORT.md`](census/REPORT.md), with one row per server in `census/data/latest.json.gz`.
 
 If your server is in the registry, you can show its grade in your README:
 
 ```markdown
-[![MCP quality](https://mcpplayground.tech/api/v1/badge?server=YOUR_REGISTRY_NAME)](https://mcpplayground.tech/server/YOUR_REGISTRY_NAME)
+[![MCP quality](https://www.mcpplayground.tech/api/v1/badge?server=YOUR_REGISTRY_NAME)](https://www.mcpplayground.tech/server/YOUR_REGISTRY_NAME)
 ```
 
 To reproduce the census:
@@ -451,14 +451,14 @@ The census reads public metadata only. It never calls a tool and sends no creden
 
 `mcpx` runs the [MCP Playground](https://mcpplayground.tech) schema rules locally, plus the security checks above. For a public server, the lint output links to the playground so you can explore the server in a browser.
 
-Pass `--remote` to run a check through the playground's hosted API instead of from your machine. That only works for public URLs and cannot send custom headers. API documentation: [mcpplayground.tech/docs/api](https://mcpplayground.tech/docs/api)
+Pass `--remote` to run a check through the playground's hosted API instead of from your machine. That only works for public URLs and cannot send custom headers. API documentation: [mcpplayground.tech/docs/api](https://www.mcpplayground.tech/docs/api)
 
 ---|---|
 | `GET /api/v1/lint?url=` | `mcpx lint` |
 | `GET /api/v1/inspect?url=` | `mcpx inspect` |
 | `GET /api/v1/health?url=` | `mcpx health` |
 
-API documentation: [mcpplayground.tech/docs/api](https://mcpplayground.tech/docs/api)
+API documentation: [mcpplayground.tech/docs/api](https://www.mcpplayground.tech/docs/api)
 
 ---
 
