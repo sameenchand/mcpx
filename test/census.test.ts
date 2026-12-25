@@ -308,3 +308,18 @@ describe("auth posture", () => {
     });
   });
 });
+
+describe("countHints", () => {
+  it("counts titles, behaviour hints and output schemas", async () => {
+    const { countHints } = await import("../census/census");
+    const schema = { type: "object" };
+    expect(
+      countHints([
+        { name: "a", inputSchema: schema, title: "A", annotations: { readOnlyHint: true }, hasOutputSchema: true },
+        { name: "b", inputSchema: schema, annotations: { title: "B", destructiveHint: false } },
+        { name: "c", inputSchema: schema, annotations: { openWorldHint: true } },
+        { name: "d", inputSchema: schema },
+      ]),
+    ).toEqual({ titled: 2, behaviour: 2, output: 1 });
+  });
+});

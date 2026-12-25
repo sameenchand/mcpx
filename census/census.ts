@@ -23,6 +23,7 @@ import "./define.js";
 import { ConnectError, inspectDirect } from "../src/lib/client.js";
 import { lintMcpServer } from "../src/lib/linter.js";
 import { isLocalUrl, parseTarget } from "../src/lib/target.js";
+import type { ToolSchema } from "../src/lib/types.js";
 import { probeAuth, type AuthGap, type AuthPosture } from "./auth.js";
 import { printOf, type Fingerprints, type ServerPrint } from "./fingerprint.js";
 
@@ -86,12 +87,31 @@ export interface CensusRow {
   rules?: Record<string, number>;
   /** short reason when status is not ok */
   detail?: string;
+  /**
+   * How many tools carry what directory reviews ask for: a display title, an
+   * explicit read-only or destructive hint, and an output schema.
+   */
+  hints?: { titled: number; behaviour: number; output: number };
   /** For a server that asks for credentials: whether a standard client could sign in by itself. */
   auth?: AuthPosture["kind"];
   /** What such a client would be missing. */
   authGaps?: AuthGap[];
   /** Fingerprint of the tools. Written to its own file, never with the row. */
   print?: ServerPrint;
+}
+
+/** Counts the tools that declare a title, a behaviour hint, and an output schema. */
+export function countHints(tools: ToolSchema[]): { titled: number; behaviour: number; output: number } {
+  let titled = 0;
+  let behaviour = 0;
+  let output = 0;
+  for (const tool of tools) {
+    const notes = tool.annotations ?? {};
+    if (tool.title || typeof notes.title === "string") titled++;
+    if (typeof notes.readOnlyHint === "boolean" || typeof notes.destructiveHint === "boolean") behaviour++;
+    if (tool.hasOutputSchema) output++;
+  }
+  return { titled, behaviour, output };
 }
 
 /** Moves each row's fingerprint out of the row and into one object. */
@@ -213,6 +233,7 @@ export async function scanEntry(entry: RegistryEntry, timeoutMs: number): Promis
       errors: report.summary.errors,
       warnings: report.summary.warnings,
       rules,
+      ...(result.tools.length > 0 ? { hints: countHints(result.tools) } : {}),
       print: printOf(result),
     };
   } catch (err) {

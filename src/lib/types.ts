@@ -4,6 +4,12 @@ export interface ToolSchema {
   name: string;
   description?: string;
   inputSchema: Record<string, unknown>;
+  /** Display name, when the server gives one. */
+  title?: string;
+  /** Behaviour hints such as readOnlyHint and destructiveHint, as the server sent them. */
+  annotations?: Record<string, unknown>;
+  /** True when the tool declares the shape of its result. */
+  hasOutputSchema?: boolean;
 }
 
 export interface ResourceInfo {
