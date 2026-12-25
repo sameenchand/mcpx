@@ -23,6 +23,7 @@ import "./define.js";
 import { ConnectError, inspectDirect } from "../src/lib/client.js";
 import { lintMcpServer } from "../src/lib/linter.js";
 import { isLocalUrl, parseTarget } from "../src/lib/target.js";
+import { printOf, type Fingerprints, type ServerPrint } from "./fingerprint.js";
 
 const REGISTRY = "https://registry.modelcontextprotocol.io/v0/servers";
 const OFFICIAL = "io.modelcontextprotocol.registry/official";
@@ -84,6 +85,19 @@ export interface CensusRow {
   rules?: Record<string, number>;
   /** short reason when status is not ok */
   detail?: string;
+  /** Fingerprint of the tools. Written to its own file, never with the row. */
+  print?: ServerPrint;
+}
+
+/** Moves each row's fingerprint out of the row and into one object. */
+export function takePrints(rows: CensusRow[], generatedAt: string): Fingerprints {
+  const prints: Fingerprints = { generatedAt, status: {}, servers: {} };
+  for (const row of rows) {
+    if (row.status === "ok" && row.print) prints.servers[row.name] = row.print;
+    else prints.status[row.name] = row.status;
+    delete row.print;
+  }
+  return prints;
 }
 
 const DEBUG = process.argv.includes("--debug");
@@ -188,6 +202,7 @@ export async function scanEntry(entry: RegistryEntry, timeoutMs: number): Promis
       errors: report.summary.errors,
       warnings: report.summary.warnings,
       rules,
+      print: printOf(result),
     };
   } catch (err) {
     if (err instanceof ConnectError) {
@@ -336,7 +351,10 @@ async function main() {
     await pool(stale, concurrency, async ({ row, i }) => {
       const fresh = await scanEntry(byName.get(row.name)!, timeoutMs);
       // Keep the earlier result if the server is not answering right now.
-      if (fresh.status === "ok") saved.rows[i] = fresh;
+      if (fresh.status === "ok") {
+        delete fresh.print;
+        saved.rows[i] = fresh;
+      }
     });
     writeJson(output, saved);
     return;
@@ -390,13 +408,17 @@ async function main() {
     process.stderr.write(`  ${recovered} answered on the second attempt\n`);
   }
 
+  const generatedAt = new Date().toISOString();
+  const prints = takePrints(rows, generatedAt);
   const data = {
-    generatedAt: new Date().toISOString(),
+    generatedAt,
     registry: { activeServers: latest.size, withRemote, scanned: servers.length },
     rows,
   };
   mkdirSync(dirname(output), { recursive: true });
   writeJson(output, data);
+  // A trial of a few servers must not replace the full run's fingerprints
+  if (limit === 0) writeJson(resolve(dirname(output), "fingerprints.json.gz"), prints);
   process.stderr.write(`wrote ${output}\n`);
 }
 
