@@ -159,6 +159,8 @@ program
   .option("--context-window <tokens>", "Context window size used for the percentage", int, 200000)
   .option("--timeout <seconds>", "Seconds to wait for each server", parseFloat)
   .option("--no-save", "Do not update the baseline used to detect changes")
+  .option("--lock <file>", "Keep the baseline in this file instead of your home directory, so a project can commit it")
+  .option("--fail-on-change", "Exit with 1 when a server's tools differ from the baseline, without updating it")
   .option("--list", "List the servers that would be scanned without starting them")
   .option("--format <fmt>", "Output format: json")
   .action((opts) => {
@@ -174,7 +176,10 @@ program
       includeProject: opts.project,
       contextWindow: opts.contextWindow,
       timeoutMs: opts.timeout !== undefined ? Math.round(opts.timeout * 1000) : undefined,
-      save: opts.save,
+      // A failing check must not accept the change it just reported
+      save: opts.save && !opts.failOnChange,
+      lockFile: opts.lock,
+      failOnChange: opts.failOnChange,
       list: opts.list,
       format: opts.format,
     });

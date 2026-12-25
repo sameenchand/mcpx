@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import chalk from "chalk";
 import ora from "ora";
 import { ConnectError, inspectDirect } from "../lib/client.js";
@@ -19,6 +19,10 @@ export interface ScanOptions {
   save: boolean;
   list?: boolean;
   format?: "json";
+  /** Keep the baseline in this file instead of the home directory, so it can be committed. */
+  lockFile?: string;
+  /** Exit with 1 when a server's tools differ from the baseline. */
+  failOnChange?: boolean;
 }
 
 const CONCURRENCY = 4;
@@ -92,13 +96,14 @@ function group(servers: ConfiguredServer[]): Group[] {
   return [...groups.values()];
 }
 
-function lockPath(): string {
+function lockPath(custom?: string): string {
+  if (custom) return resolve(custom);
   return join(process.env.MCPX_HOME ?? join(homedir(), ".mcpx"), "scan-lock.json");
 }
 
-function readLock(): LockFile {
+function readLock(custom?: string): LockFile {
   try {
-    const doc = JSON.parse(readFileSync(lockPath(), "utf8")) as LockFile;
+    const doc = JSON.parse(readFileSync(lockPath(custom), "utf8")) as LockFile;
     if (doc.version === LOCK_VERSION && doc.servers && typeof doc.servers === "object") return doc;
   } catch {
     // no baseline yet
@@ -106,8 +111,8 @@ function readLock(): LockFile {
   return { version: LOCK_VERSION, servers: {} };
 }
 
-function writeLock(lock: LockFile): void {
-  const path = lockPath();
+function writeLock(lock: LockFile, custom?: string): void {
+  const path = lockPath(custom);
   mkdirSync(join(path, ".."), { recursive: true });
   writeFileSync(path, JSON.stringify(lock, null, 2) + "\n", { mode: 0o600 });
 }
@@ -357,7 +362,7 @@ export async function runScan(opts: ScanOptions): Promise<void> {
     process.exit(EXIT.PASS);
   }
 
-  const lock = readLock();
+  const lock = readLock(opts.lockFile);
   const firstRun = Object.keys(lock.servers).length === 0;
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
@@ -374,7 +379,7 @@ export async function runScan(opts: ScanOptions): Promise<void> {
       if (r.snapshot && g) lock.servers[g.key] = r.snapshot;
     });
     try {
-      writeLock(lock);
+      writeLock(lock, opts.lockFile);
     } catch {
       if (opts.format !== "json") console.error(chalk.yellow("  Could not save the baseline for next time."));
     }
@@ -387,5 +392,9 @@ export async function runScan(opts: ScanOptions): Promise<void> {
   }
 
   const hasSecurityError = reports.some((r) => r.security.some((f) => f.severity === "error"));
-  process.exit(hasSecurityError ? EXIT.FAIL : EXIT.PASS);
+  const drifted = opts.failOnChange === true && reports.some((r) => (r.changes?.length ?? 0) > 0);
+  if (drifted && opts.format !== "json") {
+    console.error(chalk.red("  Tool definitions differ from the baseline. Review the changes, then run mcpx scan again without --fail-on-change to accept them.\n"));
+  }
+  process.exit(hasSecurityError || drifted ? EXIT.FAIL : EXIT.PASS);
 }
