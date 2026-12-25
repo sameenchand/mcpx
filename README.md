@@ -447,6 +447,8 @@ The census also runs every Monday in GitHub Actions. Each run pushes its results
 
 Each run also fingerprints every tool's description and input schema, and `pnpm census:changes` compares them with the run before. The result, `census/data/changes.json.gz`, lists the servers that added, removed or rewrote tools, whether they reported a new version when they did, and the servers that started or stopped asking for credentials.
 
+For a server that asks for credentials, the census reads its public OAuth discovery documents and records whether an MCP client could start a sign-in without manual setup, and what is missing if not. No sign-in is attempted.
+
 The census reads public metadata only. It never calls a tool and sends no credentials.
 
 ## MCP Playground

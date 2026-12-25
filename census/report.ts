@@ -160,6 +160,48 @@ export function buildReport(data: Data): string {
     out.push(table(["Rule", "Servers", "Share"], secRules.map(([rule, n]) => [`\`${rule}\``, num(n), pct(n, ok.length)])));
   }
   out.push("");
+  const locked = rows.filter((r) => r.status === "auth-required" && r.auth);
+  if (locked.length > 0) {
+    const kinds: Array<[string, string]> = [
+      ["oauth", "A standard client can sign in by itself"],
+      ["partial", "OAuth is advertised, but something a client needs is missing"],
+      ["manual", "No OAuth discovery: a user has to obtain and paste a credential"],
+    ];
+    const gapLabels: Record<string, string> = {
+      "no-challenge": "The 401 response does not point to resource metadata",
+      "no-resource-metadata": "No protected resource metadata (RFC 9728)",
+      "no-issuer-metadata": "The authorization server does not describe itself",
+      "no-pkce": "PKCE with S256 is not advertised",
+      "no-registration": "No client ID metadata documents and no dynamic registration",
+    };
+    const gaps = new Map<string, number>();
+    for (const r of locked) for (const g of r.authGaps ?? []) gaps.set(g, (gaps.get(g) ?? 0) + 1);
+    out.push("## Signing in");
+    out.push("");
+    out.push(
+      `${num(locked.length)} servers asked for credentials. For each, the census read the public OAuth discovery documents to see whether an MCP client could start a sign-in without manual setup. No sign-in was attempted.`,
+    );
+    out.push("");
+    out.push(
+      table(
+        ["Outcome", "Servers", "Share"],
+        kinds.map(([kind, label]) => {
+          const n = locked.filter((r) => r.auth === kind).length;
+          return [label, num(n), pct(n, locked.length)];
+        }),
+      ),
+    );
+    if (gaps.size > 0) {
+      out.push("");
+      out.push(
+        table(
+          ["What is missing", "Servers", "Share"],
+          [...gaps.entries()].sort((x, y) => y[1] - x[1]).map(([g, n]) => [gapLabels[g] ?? g, num(n), pct(n, locked.length)]),
+        ),
+      );
+    }
+    out.push("");
+  }
   out.push("## Transport");
   out.push("");
   out.push(

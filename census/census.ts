@@ -23,6 +23,7 @@ import "./define.js";
 import { ConnectError, inspectDirect } from "../src/lib/client.js";
 import { lintMcpServer } from "../src/lib/linter.js";
 import { isLocalUrl, parseTarget } from "../src/lib/target.js";
+import { probeAuth, type AuthGap, type AuthPosture } from "./auth.js";
 import { printOf, type Fingerprints, type ServerPrint } from "./fingerprint.js";
 
 const REGISTRY = "https://registry.modelcontextprotocol.io/v0/servers";
@@ -85,6 +86,10 @@ export interface CensusRow {
   rules?: Record<string, number>;
   /** short reason when status is not ok */
   detail?: string;
+  /** For a server that asks for credentials: whether a standard client could sign in by itself. */
+  auth?: AuthPosture["kind"];
+  /** What such a client would be missing. */
+  authGaps?: AuthGap[];
   /** Fingerprint of the tools. Written to its own file, never with the row. */
   print?: ServerPrint;
 }
@@ -183,6 +188,12 @@ export async function scanEntry(entry: RegistryEntry, timeoutMs: number): Promis
     return { ...base, status: "needs-config", detail: "not a public http url" };
   }
 
+  const withAuth = async (row: CensusRow): Promise<CensusRow> => {
+    if (row.status !== "auth-required") return row;
+    const posture = await probeAuth(url);
+    return { ...row, auth: posture.kind, ...(posture.gaps.length > 0 ? { authGaps: posture.gaps } : {}) };
+  };
+
   try {
     const result = await inspectDirect(parseTarget(url), { timeoutMs });
     const report = lintMcpServer(result);
@@ -206,9 +217,9 @@ export async function scanEntry(entry: RegistryEntry, timeoutMs: number): Promis
     };
   } catch (err) {
     if (err instanceof ConnectError) {
-      if (err.code === "UNAUTHORIZED") return { ...base, status: "auth-required" };
+      if (err.code === "UNAUTHORIZED") return withAuth({ ...base, status: "auth-required" });
       if (err.code === "TIMEOUT") return { ...base, status: "timeout" };
-      return { ...base, status: classifyFailure(err.message), ...(DEBUG ? { detail: err.message.slice(0, 300) } : {}) };
+      return withAuth({ ...base, status: classifyFailure(err.message), ...(DEBUG ? { detail: err.message.slice(0, 300) } : {}) });
     }
     return { ...base, status: "error", detail: String((err as Error)?.message ?? err).slice(0, 300) };
   }

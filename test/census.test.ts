@@ -266,3 +266,45 @@ describe("diffRuns", () => {
     expect(log.runs[0]!.date).toBe("2026-01-04");
   });
 });
+
+describe("auth posture", () => {
+  it("reads the resource metadata URL from a challenge", async () => {
+    const { resourceMetadataFrom } = await import("../census/auth");
+    expect(resourceMetadataFrom('Bearer realm="x", resource_metadata="https://a.test/.well-known/oauth-protected-resource/mcp"')).toBe(
+      "https://a.test/.well-known/oauth-protected-resource/mcp",
+    );
+    expect(resourceMetadataFrom("Bearer resource_metadata=https://a.test/prm, error=invalid_token")).toBe("https://a.test/prm");
+    expect(resourceMetadataFrom('Bearer realm="x"')).toBeNull();
+    expect(resourceMetadataFrom(null)).toBeNull();
+  });
+
+  it("builds the well-known locations", async () => {
+    const { resourceMetadataUrls, issuerMetadataUrls } = await import("../census/auth");
+    expect(resourceMetadataUrls("https://a.test/mcp/")).toEqual([
+      "https://a.test/.well-known/oauth-protected-resource/mcp",
+      "https://a.test/.well-known/oauth-protected-resource",
+    ]);
+    expect(resourceMetadataUrls("https://a.test")).toEqual(["https://a.test/.well-known/oauth-protected-resource"]);
+    expect(issuerMetadataUrls("https://auth.test/tenant")).toEqual([
+      "https://auth.test/.well-known/oauth-authorization-server/tenant",
+      "https://auth.test/.well-known/openid-configuration/tenant",
+      "https://auth.test/tenant/.well-known/openid-configuration",
+    ]);
+  });
+
+  it("judges what a client would be missing", async () => {
+    const { judge } = await import("../census/auth");
+    const issuer = { code_challenge_methods_supported: ["S256"], registration_endpoint: "https://auth.test/register" };
+    expect(judge({ challenge: true, resource: true, issuer })).toEqual({ kind: "oauth", gaps: [] });
+    expect(judge({ challenge: true, resource: true, issuer: { client_id_metadata_document_supported: true, code_challenge_methods_supported: ["S256"] } }).kind).toBe("oauth");
+    expect(judge({ challenge: false, resource: false, issuer })).toEqual({ kind: "partial", gaps: ["no-challenge", "no-resource-metadata"] });
+    expect(judge({ challenge: true, resource: true, issuer: { code_challenge_methods_supported: ["plain"] } })).toEqual({
+      kind: "partial",
+      gaps: ["no-pkce", "no-registration"],
+    });
+    expect(judge({ challenge: false, resource: false, issuer: null })).toEqual({
+      kind: "manual",
+      gaps: ["no-challenge", "no-resource-metadata", "no-issuer-metadata"],
+    });
+  });
+});
