@@ -1,4 +1,4 @@
-# MCP registry census — 2026-12-15
+# MCP registry census — 2026-12-21
 
 Every remote server in the [official MCP registry](https://registry.modelcontextprotocol.io) was contacted once and checked with the same rules as `mcpx lint`. Only public metadata was read. No tools were called and no credentials were sent.
 
@@ -6,31 +6,31 @@ Every remote server in the [official MCP registry](https://registry.modelcontext
 
 |  | Servers |
 | --- | ---: |
-| Active servers in the registry | 91,284 |
-| With a remote endpoint | 64,896 (71%) |
-| Contacted in this run | 64,896 |
+| Active servers in the registry | 99,494 |
+| With a remote endpoint | 71,772 (72%) |
+| Contacted in this run | 71,772 |
 
 ## What happened when we connected
 
 | Outcome | Servers | Share |
 | --- | ---: | ---: |
-| Answered and could be graded | 33,016 | 51% |
-| Requires sign-in or an API key | 17,894 | 28% |
-| Needs configuration before connecting | 5,860 | 9.0% |
-| Could not be reached | 5,458 | 8.4% |
-| Refused the request with a rate limit | 1,722 | 2.7% |
-| Reachable, but the MCP handshake or listing failed | 770 | 1.2% |
-| No answer within the time limit | 176 | 0.3% |
+| Answered and could be graded | 37,418 | 52% |
+| Requires sign-in or an API key | 19,174 | 27% |
+| Needs configuration before connecting | 6,433 | 9.0% |
+| Could not be reached | 6,035 | 8.4% |
+| Refused the request with a rate limit | 1,645 | 2.3% |
+| Reachable, but the MCP handshake or listing failed | 829 | 1.2% |
+| No answer within the time limit | 238 | 0.3% |
 
-## Grades (33,016 servers that answered)
+## Grades (37,418 servers that answered)
 
 | Grade | Servers | Share |
 | --- | ---: | ---: |
-| A | 23,804 | 72% |
-| B | 6,191 | 19% |
-| C | 2,244 | 6.8% |
-| D | 585 | 1.8% |
-| F | 192 | 0.6% |
+| A | 26,989 | 72% |
+| B | 6,773 | 18% |
+| C | 2,550 | 6.8% |
+| D | 659 | 1.8% |
+| F | 447 | 1.2% |
 
 ## Context cost
 
@@ -38,68 +38,68 @@ Estimated tokens an agent spends just loading a server's tool definitions.
 
 |  | Tokens | Tools |
 | --- | ---: | ---: |
-| Median | 1,666 | 7 |
+| Median | 1,556 | 7 |
 | 90th percentile | 9,441 | 31 |
-| 99th percentile | 34,045 | 95 |
-| Largest | 1,807,800 | 2,072 |
+| 99th percentile | 58,979 | 150 |
+| Largest | 5,361,283 | 17,206 |
 
-2,227 servers (6.7%) cost more than 10,000 tokens. 23 (<0.1%) expose no tools at all.
+2,613 servers (7.0%) cost more than 10,000 tokens. 21 (<0.1%) expose no tools at all.
 
 ## Most common problems
 
 | Rule | Servers affected | Share |
 | --- | ---: | ---: |
-| `tool-no-required` | 23,702 | 72% |
-| `tool-long-description` | 15,502 | 47% |
-| `prop-no-description` | 13,095 | 40% |
-| `server-high-context-cost` | 2,227 | 6.7% |
-| `resource-no-description` | 1,131 | 3.4% |
-| `prop-no-type` | 506 | 1.5% |
-| `tool-empty-schema` | 443 | 1.3% |
-| `prompt-arg-no-description` | 303 | 0.9% |
-| `tool-name-convention` | 249 | 0.8% |
-| `server-no-version` | 207 | 0.6% |
-| `sec-sensitive-path` | 140 | 0.4% |
-| `server-grade-f` | 108 | 0.3% |
-| `resource-no-mimetype` | 86 | 0.3% |
-| `sec-prompt-injection` | 50 | 0.2% |
-| `server-duplicate-tools` | 29 | <0.1% |
+| `tool-no-required` | 26,665 | 71% |
+| `tool-long-description` | 16,832 | 45% |
+| `prop-no-description` | 14,929 | 40% |
+| `server-high-context-cost` | 2,613 | 7.0% |
+| `resource-no-description` | 1,269 | 3.4% |
+| `prop-no-type` | 758 | 2.0% |
+| `tool-empty-schema` | 469 | 1.3% |
+| `prompt-arg-no-description` | 326 | 0.9% |
+| `sec-prompt-injection` | 267 | 0.7% |
+| `tool-name-convention` | 257 | 0.7% |
+| `server-no-version` | 227 | 0.6% |
+| `sec-hidden-padding` | 220 | 0.6% |
+| `sec-sensitive-path` | 156 | 0.4% |
+| `server-grade-f` | 123 | 0.3% |
+| `resource-no-mimetype` | 92 | 0.2% |
 
 ## Security findings
 
-208 servers (0.6%) triggered at least one security rule. These are pattern matches on tool metadata and need a human look before calling any server malicious.
+443 servers (1.2%) triggered at least one security rule. These are pattern matches on tool metadata and need a human look before calling any server malicious.
 
 | Rule | Servers | Share |
 | --- | ---: | ---: |
-| `sec-sensitive-path` | 140 | 0.4% |
-| `sec-prompt-injection` | 50 | 0.2% |
-| `sec-hidden-characters` | 14 | <0.1% |
+| `sec-prompt-injection` | 267 | 0.7% |
+| `sec-hidden-padding` | 220 | 0.6% |
+| `sec-sensitive-path` | 156 | 0.4% |
+| `sec-hidden-characters` | 19 | <0.1% |
 | `sec-tool-shadowing` | 10 | <0.1% |
-| `sec-hidden-padding` | 9 | <0.1% |
 
 ## Transport
 
 | Transport | Servers | Share |
 | --- | ---: | ---: |
-| streamable-http | 32,970 | 100% |
-| sse | 46 | 0.1% |
+| streamable-http | 37,373 | 100% |
+| sse | 45 | 0.1% |
 
 ## Who publishes the servers
 
-The ten largest host groups account for 12,407 of the 64,896 remote servers (19%). Some are hosting platforms shared by many authors; others are a single publisher listing many servers.
+The ten largest host groups account for 13,128 of the 71,772 remote servers (18%). Some are hosting platforms shared by many authors; others are a single publisher listing many servers.
 
 | Host group | Servers | Share |
 | --- | ---: | ---: |
-| `nolimit-observatory.workers.dev` | 2,365 | 3.6% |
-| `pipeworx.io` | 2,223 | 3.4% |
-| `apify.com` | 2,171 | 3.3% |
-| `usefulapi.io` | 2,052 | 3.2% |
-| `mcp.ai` | 1,122 | 1.7% |
-| `vercel.app` | 565 | 0.9% |
-| `lipmichal.workers.dev` | 508 | 0.8% |
-| `apify.actor` | 492 | 0.8% |
-| `cotlet.dev` | 492 | 0.8% |
-| `onrender.com` | 417 | 0.6% |
+| `apify.com` | 2,367 | 3.3% |
+| `nolimit-observatory.workers.dev` | 2,365 | 3.3% |
+| `pipeworx.io` | 2,223 | 3.1% |
+| `usefulapi.io` | 2,069 | 2.9% |
+| `mcp.ai` | 1,131 | 1.6% |
+| `lipmichal.workers.dev` | 733 | 1.0% |
+| `apick.app` | 625 | 0.9% |
+| `vercel.app` | 596 | 0.8% |
+| `apify.actor` | 527 | 0.7% |
+| `cotlet.dev` | 492 | 0.7% |
 
 ## Method and limits
 
