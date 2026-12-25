@@ -162,3 +162,107 @@ describe("appendRun", () => {
     expect(history.scores.gone).toBeUndefined();
   });
 });
+
+describe("fingerprints", () => {
+  const result = (tools: Array<{ name: string; description?: string; inputSchema: Record<string, unknown> }>, version = "1.0.0") => ({
+    url: "https://example.test/mcp",
+    serverInfo: { name: "s", version },
+    capabilities: { tools: true, resources: false, prompts: false },
+    tools,
+    resources: [],
+    prompts: [],
+    transport: "streamable-http" as const,
+    connectionTimeMs: 1,
+  });
+
+  it("ignores key order and separates wording from shape", async () => {
+    const { printOf } = await import("../census/fingerprint");
+    const a = printOf(result([{ name: "get", description: "Get it", inputSchema: { type: "object", properties: { id: { type: "string" } } } }]));
+    const b = printOf(result([{ name: "get", description: "Get it", inputSchema: { properties: { id: { type: "string" } }, type: "object" } }]));
+    expect(a).toEqual(b);
+    expect(a.v).toBe("1.0.0");
+    expect(a.t.get).toHaveLength(8);
+
+    const reworded = printOf(result([{ name: "get", description: "Fetch it", inputSchema: { type: "object", properties: { id: { type: "string" } } } }]));
+    expect(reworded.t.get!.slice(0, 4)).not.toBe(a.t.get!.slice(0, 4));
+    expect(reworded.t.get!.slice(4)).toBe(a.t.get!.slice(4));
+  });
+
+  it("moves prints out of the rows", async () => {
+    const { takePrints } = await import("../census/census");
+    const rows = [
+      { name: "a", host: "h", status: "ok" as const, print: { v: "1", t: { x: "aaaabbbb" } } },
+      { name: "b", host: "h", status: "auth-required" as const },
+    ];
+    const prints = takePrints(rows, "2026-12-25T00:00:00.000Z");
+    expect(prints.servers).toEqual({ a: { v: "1", t: { x: "aaaabbbb" } } });
+    expect(prints.status).toEqual({ b: "auth-required" });
+    expect(rows[0]).not.toHaveProperty("print");
+  });
+});
+
+describe("diffRuns", () => {
+  const prints = (date: string, servers: Record<string, { v?: string; t: Record<string, string> }>, status: Record<string, string> = {}) => ({
+    generatedAt: `${date}T06:00:00.000Z`,
+    status,
+    servers,
+  });
+
+  it("reports added, removed, reworded and reshaped tools", async () => {
+    const { diffRuns } = await import("../census/changes");
+    const older = prints("2026-12-21", {
+      s: { v: "1.0.0", t: { keep: "aaaabbbb", gone: "ccccdddd", words: "eeeeffff", shape: "gggghhhh" } },
+      quiet: { v: "2", t: { a: "11112222" } },
+    });
+    const newer = prints("2026-12-28", {
+      s: { v: "1.0.0", t: { keep: "aaaabbbb", words: "XXXXffff", shape: "ggggYYYY", delete_user: "iiiijjjj", list_users: "kkkkllll" } },
+      quiet: { v: "3", t: { a: "11112222" } },
+      fresh: { t: { a: "11112222" } },
+    });
+    const { run, changes } = diffRuns(older, newer);
+    expect(run).toEqual({ date: "2026-12-28", from: "2026-12-21", compared: 2, changed: 1, sameVersion: 1, opened: 0, closed: 0 });
+    expect(changes).toEqual([
+      {
+        name: "s",
+        counts: [2, 1, 1, 1],
+        version: ["1.0.0", "1.0.0"],
+        added: ["delete_user", "list_users"],
+        removed: ["gone"],
+        reworded: ["words"],
+        reshaped: ["shape"],
+        acts: ["delete_user"],
+      },
+    ]);
+  });
+
+  it("notices servers that start or stop asking for credentials", async () => {
+    const { diffRuns } = await import("../census/changes");
+    const older = prints("2026-12-21", { wasOpen: { t: { a: "11112222" } } }, { wasLocked: "auth-required", down: "unreachable" });
+    const newer = prints("2026-12-28", { wasLocked: { t: { a: "11112222" } }, down: { t: {} } }, { wasOpen: "auth-required" });
+    const { run, changes } = diffRuns(older, newer);
+    expect(run).toMatchObject({ compared: 0, changed: 0, opened: 1, closed: 1 });
+    expect(changes).toEqual([
+      { name: "wasLocked", counts: [0, 0, 0, 0], access: "opened" },
+      { name: "wasOpen", counts: [0, 0, 0, 0], access: "closed" },
+    ]);
+  });
+
+  it("spots tool names that act", async () => {
+    const { namesAction } = await import("../census/changes");
+    expect(["delete_user", "runCommand", "send-email", "shell.exec", "PayInvoice"].every(namesAction)).toBe(true);
+    expect(["get_user", "rerun_status", "list_posts", "sender_info", "payload_view"].some(namesAction)).toBe(false);
+  });
+
+  it("keeps a bounded log and replaces a run from the same date", async () => {
+    const { appendChanges, MAX_CHANGE_RUNS } = await import("../census/changes");
+    const run = (date: string) => ({ date, from: "x", compared: 1, changed: 0, sameVersion: 0, opened: 0, closed: 0 });
+    let log = appendChanges(null, run("2026-01-01"), [{ name: "a", counts: [1, 0, 0, 0] }]);
+    log = appendChanges(log, run("2026-01-01"), []);
+    expect(log.runs).toHaveLength(1);
+    expect(log.changes["2026-01-01"]).toEqual([]);
+    for (let i = 2; i <= MAX_CHANGE_RUNS + 3; i++) log = appendChanges(log, run(`2026-01-${String(i).padStart(2, "0")}`), []);
+    expect(log.runs).toHaveLength(MAX_CHANGE_RUNS);
+    expect(Object.keys(log.changes)).toHaveLength(MAX_CHANGE_RUNS);
+    expect(log.runs[0]!.date).toBe("2026-01-04");
+  });
+});

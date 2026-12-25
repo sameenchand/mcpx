@@ -1,3 +1,4 @@
 node_modules/
 *.tsbuildinfo
 .DS_Store
+census/data/fingerprints.json.gz

@@ -71,12 +71,28 @@ jobs:
         if: env.LIMIT == '0'
         run: pnpm census:history
 
+      # Tool fingerprints are about 8 MB a run, so the latest file lives on a
+      # release instead of in the repository.
+      - name: Record what changed since the last run
+        if: env.LIMIT == '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          previous="$RUNNER_TEMP/previous-fingerprints.json.gz"
+          gh release download census-state --pattern fingerprints.json.gz --output "$previous" || echo "No earlier fingerprints yet."
+          pnpm census:changes --from "$previous"
+          gh release view census-state > /dev/null 2>&1 || gh release create census-state --prerelease --title "Census state" \
+            --notes "Tool fingerprints from the latest registry census. The census workflow replaces this file every run to work out what changed. Not a release of mcpx."
+          gh release upload census-state census/data/fingerprints.json.gz --clobber
+
       - uses: actions/upload-artifact@v4
         with:
           name: census
           path: |
             census/data/latest.json.gz
             census/data/history.json.gz
+            census/data/fingerprints.json.gz
+            census/data/changes.json.gz
             census/REPORT.md
           retention-days: 30
 
@@ -88,6 +104,8 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -b "$branch"
           git add census/data/latest.json.gz census/data/history.json.gz census/REPORT.md
+          # The change log only exists once there are two runs to compare
+          if [ -f census/data/changes.json.gz ]; then git add census/data/changes.json.gz; fi
           git commit -m "data: registry census $(date -u +%Y-%m-%d)"
           git push origin "$branch"
           echo "Review and merge: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$branch?expand=1" >> "$GITHUB_STEP_SUMMARY"

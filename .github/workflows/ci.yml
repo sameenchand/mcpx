@@ -34,7 +34,7 @@ jobs:
 
       - name: Lint DeepWiki (expect pass — fail-on errors)
         id: lint
-        uses: sameenchand/mcpx@v1
+        uses: ./
         with:
           url: https://mcp.deepwiki.com/mcp
           fail-on: errors
@@ -53,7 +53,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Lint with min-grade B (DeepWiki is B — expect pass)
-        uses: sameenchand/mcpx@v1
+        uses: ./
         with:
           url: https://mcp.deepwiki.com/mcp
           min-grade: B
@@ -65,7 +65,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Lint with token-budget 5000 (263 tokens — expect pass)
-        uses: sameenchand/mcpx@v1
+        uses: ./
         with:
           url: https://mcp.deepwiki.com/mcp
           token-budget: 5000

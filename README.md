@@ -445,6 +445,8 @@ pnpm census:report   # rebuild census/REPORT.md
 
 The census also runs every Monday in GitHub Actions. Each run pushes its results to a `census/<date>` branch for review before they are merged.
 
+Each run also fingerprints every tool's description and input schema, and `pnpm census:changes` compares them with the run before. The result, `census/data/changes.json.gz`, lists the servers that added, removed or rewrote tools, whether they reported a new version when they did, and the servers that started or stopped asking for credentials.
+
 The census reads public metadata only. It never calls a tool and sends no credentials.
 
 ## MCP Playground
