@@ -62,10 +62,26 @@ Config files checked into the current directory (`.mcp.json`, `.cursor/mcp.json`
 | `--context-window <tokens>` | Window size used for the percentage | `200000` |
 | `--timeout <seconds>` | Seconds to wait for each server | `30` |
 | `--no-save` | Do not update the baseline | — |
+| `--lock <file>` | Keep the baseline in this file instead of your home directory | `~/.mcpx/scan-lock.json` |
+| `--fail-on-change` | Exit `1` when a server's tools differ from the baseline, without updating it | off |
 | `--list` | List the servers without starting them | — |
 | `--format json` | Output raw JSON | — |
 
 Exits `1` when a security error is found, `0` otherwise. Servers that need an interactive sign-in are listed but not read.
+
+#### Pin a project's servers in CI
+
+A server can change its tools after you approve it, with or without a new version. To catch that, commit a baseline and check it on every build:
+
+```bash
+# Once, and again whenever you accept a change:
+mcpx scan --project --lock mcp.lock.json
+
+# In CI:
+mcpx scan --project --lock mcp.lock.json --fail-on-change
+```
+
+The check fails when a tool was added, removed, reworded or changed shape, and leaves the baseline untouched so the build keeps failing until someone reviews the change and updates the file. The file holds server names and tool definitions only, never values from your config.
 
 ## Targets
 

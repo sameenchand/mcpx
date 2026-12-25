@@ -1301,7 +1301,7 @@ function printSchemaDiff(schema, allowBreaking) {
 import { createHash } from "crypto";
 import { mkdirSync, readFileSync as readFileSync2, writeFileSync } from "fs";
 import { homedir as homedir2 } from "os";
-import { join as join2 } from "path";
+import { join as join2, resolve as resolve2 } from "path";
 import chalk6 from "chalk";
 import ora5 from "ora";
 
@@ -1493,19 +1493,20 @@ function group(servers) {
   }
   return [...groups.values()];
 }
-function lockPath() {
+function lockPath(custom) {
+  if (custom) return resolve2(custom);
   return join2(process.env.MCPX_HOME ?? join2(homedir2(), ".mcpx"), "scan-lock.json");
 }
-function readLock() {
+function readLock(custom) {
   try {
-    const doc = JSON.parse(readFileSync2(lockPath(), "utf8"));
+    const doc = JSON.parse(readFileSync2(lockPath(custom), "utf8"));
     if (doc.version === LOCK_VERSION && doc.servers && typeof doc.servers === "object") return doc;
   } catch {
   }
   return { version: LOCK_VERSION, servers: {} };
 }
-function writeLock(lock) {
-  const path = lockPath();
+function writeLock(lock, custom) {
+  const path = lockPath(custom);
   mkdirSync(join2(path, ".."), { recursive: true });
   writeFileSync(path, JSON.stringify(lock, null, 2) + "\n", { mode: 384 });
 }
@@ -1723,7 +1724,7 @@ async function runScan(opts) {
     }
     process.exit(EXIT.PASS);
   }
-  const lock = readLock();
+  const lock = readLock(opts.lockFile);
   const firstRun = Object.keys(lock.servers).length === 0;
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const spinner = opts.format === "json" ? null : ora5(`Scanning ${groups.length} MCP server${groups.length > 1 ? "s" : ""}\u2026`).start();
@@ -1737,7 +1738,7 @@ async function runScan(opts) {
       if (r.snapshot && g) lock.servers[g.key] = r.snapshot;
     });
     try {
-      writeLock(lock);
+      writeLock(lock, opts.lockFile);
     } catch {
       if (opts.format !== "json") console.error(chalk6.yellow("  Could not save the baseline for next time."));
     }
@@ -1748,7 +1749,11 @@ async function runScan(opts) {
     printReport(reports, costs, opts, firstRun, projectFilesSkipped);
   }
   const hasSecurityError = reports.some((r) => r.security.some((f) => f.severity === "error"));
-  process.exit(hasSecurityError ? EXIT.FAIL : EXIT.PASS);
+  const drifted = opts.failOnChange === true && reports.some((r) => (r.changes?.length ?? 0) > 0);
+  if (drifted && opts.format !== "json") {
+    console.error(chalk6.red("  Tool definitions differ from the baseline. Review the changes, then run mcpx scan again without --fail-on-change to accept them.\n"));
+  }
+  process.exit(hasSecurityError || drifted ? EXIT.FAIL : EXIT.PASS);
 }
 
 // src/commands/grade.ts
@@ -1925,7 +1930,7 @@ program.command("grade <name>").description("Show a registry server's grade from
 });
 program.command("scan").description(
   "Find the MCP servers configured for your AI clients and report their context cost, security findings and changes since the last scan"
-).option("--project", "Also scan config files checked into the current directory. Starts the servers they define").option("--context-window <tokens>", "Context window size used for the percentage", int, 2e5).option("--timeout <seconds>", "Seconds to wait for each server", parseFloat).option("--no-save", "Do not update the baseline used to detect changes").option("--list", "List the servers that would be scanned without starting them").option("--format <fmt>", "Output format: json").action((opts) => {
+).option("--project", "Also scan config files checked into the current directory. Starts the servers they define").option("--context-window <tokens>", "Context window size used for the percentage", int, 2e5).option("--timeout <seconds>", "Seconds to wait for each server", parseFloat).option("--no-save", "Do not update the baseline used to detect changes").option("--lock <file>", "Keep the baseline in this file instead of your home directory, so a project can commit it").option("--fail-on-change", "Exit with 1 when a server's tools differ from the baseline, without updating it").option("--list", "List the servers that would be scanned without starting them").option("--format <fmt>", "Output format: json").action((opts) => {
   if (!(opts.contextWindow > 0)) {
     console.error("error: --context-window must be a positive number of tokens.");
     process.exit(1);
@@ -1938,7 +1943,10 @@ program.command("scan").description(
     includeProject: opts.project,
     contextWindow: opts.contextWindow,
     timeoutMs: opts.timeout !== void 0 ? Math.round(opts.timeout * 1e3) : void 0,
-    save: opts.save,
+    // A failing check must not accept the change it just reported
+    save: opts.save && !opts.failOnChange,
+    lockFile: opts.lock,
+    failOnChange: opts.failOnChange,
     list: opts.list,
     format: opts.format
   });

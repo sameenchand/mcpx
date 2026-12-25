@@ -1516,19 +1516,20 @@ function group(servers) {
   }
   return [...groups.values()];
 }
-function lockPath() {
+function lockPath(custom) {
+  if (custom) return (0, import_node_path2.resolve)(custom);
   return (0, import_node_path2.join)(process.env.MCPX_HOME ?? (0, import_node_path2.join)((0, import_node_os2.homedir)(), ".mcpx"), "scan-lock.json");
 }
-function readLock() {
+function readLock(custom) {
   try {
-    const doc = JSON.parse((0, import_node_fs2.readFileSync)(lockPath(), "utf8"));
+    const doc = JSON.parse((0, import_node_fs2.readFileSync)(lockPath(custom), "utf8"));
     if (doc.version === LOCK_VERSION && doc.servers && typeof doc.servers === "object") return doc;
   } catch {
   }
   return { version: LOCK_VERSION, servers: {} };
 }
-function writeLock(lock) {
-  const path = lockPath();
+function writeLock(lock, custom) {
+  const path = lockPath(custom);
   (0, import_node_fs2.mkdirSync)((0, import_node_path2.join)(path, ".."), { recursive: true });
   (0, import_node_fs2.writeFileSync)(path, JSON.stringify(lock, null, 2) + "\n", { mode: 384 });
 }
@@ -1746,7 +1747,7 @@ async function runScan(opts) {
     }
     process.exit(EXIT.PASS);
   }
-  const lock = readLock();
+  const lock = readLock(opts.lockFile);
   const firstRun = Object.keys(lock.servers).length === 0;
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const spinner = opts.format === "json" ? null : (0, import_ora5.default)(`Scanning ${groups.length} MCP server${groups.length > 1 ? "s" : ""}\u2026`).start();
@@ -1760,7 +1761,7 @@ async function runScan(opts) {
       if (r.snapshot && g) lock.servers[g.key] = r.snapshot;
     });
     try {
-      writeLock(lock);
+      writeLock(lock, opts.lockFile);
     } catch {
       if (opts.format !== "json") console.error(import_chalk6.default.yellow("  Could not save the baseline for next time."));
     }
@@ -1771,7 +1772,11 @@ async function runScan(opts) {
     printReport(reports, costs, opts, firstRun, projectFilesSkipped);
   }
   const hasSecurityError = reports.some((r) => r.security.some((f) => f.severity === "error"));
-  process.exit(hasSecurityError ? EXIT.FAIL : EXIT.PASS);
+  const drifted = opts.failOnChange === true && reports.some((r) => (r.changes?.length ?? 0) > 0);
+  if (drifted && opts.format !== "json") {
+    console.error(import_chalk6.default.red("  Tool definitions differ from the baseline. Review the changes, then run mcpx scan again without --fail-on-change to accept them.\n"));
+  }
+  process.exit(hasSecurityError || drifted ? EXIT.FAIL : EXIT.PASS);
 }
 
 // src/commands/grade.ts
@@ -1948,7 +1953,7 @@ program.command("grade <name>").description("Show a registry server's grade from
 });
 program.command("scan").description(
   "Find the MCP servers configured for your AI clients and report their context cost, security findings and changes since the last scan"
-).option("--project", "Also scan config files checked into the current directory. Starts the servers they define").option("--context-window <tokens>", "Context window size used for the percentage", int, 2e5).option("--timeout <seconds>", "Seconds to wait for each server", parseFloat).option("--no-save", "Do not update the baseline used to detect changes").option("--list", "List the servers that would be scanned without starting them").option("--format <fmt>", "Output format: json").action((opts) => {
+).option("--project", "Also scan config files checked into the current directory. Starts the servers they define").option("--context-window <tokens>", "Context window size used for the percentage", int, 2e5).option("--timeout <seconds>", "Seconds to wait for each server", parseFloat).option("--no-save", "Do not update the baseline used to detect changes").option("--lock <file>", "Keep the baseline in this file instead of your home directory, so a project can commit it").option("--fail-on-change", "Exit with 1 when a server's tools differ from the baseline, without updating it").option("--list", "List the servers that would be scanned without starting them").option("--format <fmt>", "Output format: json").action((opts) => {
   if (!(opts.contextWindow > 0)) {
     console.error("error: --context-window must be a positive number of tokens.");
     process.exit(1);
@@ -1961,7 +1966,10 @@ program.command("scan").description(
     includeProject: opts.project,
     contextWindow: opts.contextWindow,
     timeoutMs: opts.timeout !== void 0 ? Math.round(opts.timeout * 1e3) : void 0,
-    save: opts.save,
+    // A failing check must not accept the change it just reported
+    save: opts.save && !opts.failOnChange,
+    lockFile: opts.lock,
+    failOnChange: opts.failOnChange,
     list: opts.list,
     format: opts.format
   });

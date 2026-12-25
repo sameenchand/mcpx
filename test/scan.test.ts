@@ -113,6 +113,32 @@ describe("mcpx scan", () => {
     ]);
   });
 
+  it("keeps the baseline in a project file and fails a build when tools drift", async () => {
+    const lock = join(project, "mcp.lock.json");
+    cursorConfig({ weather: server("good") });
+    const first = await scan("--lock", lock);
+    expect(first.code).toBe(0);
+    expect(existsSync(lock)).toBe(true);
+    expect(existsSync(join(state, "scan-lock.json"))).toBe(false);
+    expect(readFileSync(lock, "utf8")).not.toContain(SECRET);
+
+    const same = await scan("--lock", lock, "--fail-on-change");
+    expect(same.code).toBe(0);
+
+    cursorConfig({ weather: server("v2") });
+    const before = readFileSync(lock, "utf8");
+    const drifted = await scan("--lock", lock, "--fail-on-change");
+    expect(drifted.code).toBe(1);
+    expect(drifted.stdout).toContain("CHANGED SINCE YOUR LAST SCAN");
+    expect(drifted.stderr).toContain("differ from the baseline");
+    // The failing check leaves the baseline alone, so it keeps failing until someone accepts the change
+    expect(readFileSync(lock, "utf8")).toBe(before);
+
+    const accepted = await scan("--lock", lock);
+    expect(accepted.code).toBe(0);
+    expect((await scan("--lock", lock, "--fail-on-change")).code).toBe(0);
+  });
+
   it("does not update the baseline with --no-save", async () => {
     cursorConfig({ weather: server("good") });
     await scan("--no-save");
