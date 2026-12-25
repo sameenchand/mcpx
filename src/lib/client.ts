@@ -223,6 +223,9 @@ export async function inspectDirect(target: Target, opts: ConnectOptions = {}): 
                 name: t.name,
                 description: t.description,
                 inputSchema: t.inputSchema as Record<string, unknown>,
+                ...(t.title ? { title: t.title } : {}),
+                ...(t.annotations ? { annotations: t.annotations as Record<string, unknown> } : {}),
+                ...(t.outputSchema ? { hasOutputSchema: true } : {}),
               })),
               nextCursor: r.nextCursor,
             };

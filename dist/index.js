@@ -225,7 +225,10 @@ async function inspectDirect(target, opts = {}) {
           items: r.tools.map((t) => ({
             name: t.name,
             description: t.description,
-            inputSchema: t.inputSchema
+            inputSchema: t.inputSchema,
+            ...t.title ? { title: t.title } : {},
+            ...t.annotations ? { annotations: t.annotations } : {},
+            ...t.outputSchema ? { hasOutputSchema: true } : {}
           })),
           nextCursor: r.nextCursor
         };

@@ -160,6 +160,28 @@ export function buildReport(data: Data): string {
     out.push(table(["Rule", "Servers", "Share"], secRules.map(([rule, n]) => [`\`${rule}\``, num(n), pct(n, ok.length)])));
   }
   out.push("");
+  const hinted = ok.filter((r) => r.hints && (r.tools ?? 0) > 0);
+  if (hinted.length > 0) {
+    const all = (key: "titled" | "behaviour" | "output") => hinted.filter((r) => r.hints![key] === r.tools).length;
+    const some = (key: "titled" | "behaviour" | "output") => hinted.filter((r) => r.hints![key] > 0).length;
+    out.push("## What directory reviews ask for");
+    out.push("");
+    out.push(
+      `Client directories ask each tool for a display title and an explicit read-only or destructive hint, and typed results help clients that call tools from code. Of the ${num(hinted.length)} graded servers with tools:`,
+    );
+    out.push("");
+    out.push(
+      table(
+        ["", "On every tool", "On at least one tool"],
+        [
+          ["Display title", `${num(all("titled"))} (${pct(all("titled"), hinted.length)})`, `${num(some("titled"))} (${pct(some("titled"), hinted.length)})`],
+          ["Read-only or destructive hint", `${num(all("behaviour"))} (${pct(all("behaviour"), hinted.length)})`, `${num(some("behaviour"))} (${pct(some("behaviour"), hinted.length)})`],
+          ["Output schema", `${num(all("output"))} (${pct(all("output"), hinted.length)})`, `${num(some("output"))} (${pct(some("output"), hinted.length)})`],
+        ],
+      ),
+    );
+    out.push("");
+  }
   const locked = rows.filter((r) => r.status === "auth-required" && r.auth);
   if (locked.length > 0) {
     const kinds: Array<[string, string]> = [
